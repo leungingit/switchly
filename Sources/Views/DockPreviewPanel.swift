@@ -129,12 +129,14 @@ class DockPreviewPanel: NSPanel {
     func show(forApp appName: String,
               aboveIconFrame iconFrame: CGRect,
               bundleURL: URL? = nil,
+              originalBundleURL: URL? = nil,
+              target: DockWindowTarget = .product,
               completion: (() -> Void)? = nil) {
         currentIconFrame = iconFrame
         presentationRevision += 1
         let revision = presentationRevision
         isPresentationScheduled = true
-        viewModel.showPanel(forApp: appName, bundleURL: bundleURL)
+        viewModel.showPanel(forApp: appName, bundleURL: bundleURL, originalBundleURL: originalBundleURL, target: target)
         // Resize and position after the view model has loaded windows.
         DispatchQueue.main.async { [weak self] in
             guard let self else {

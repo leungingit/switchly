@@ -76,6 +76,8 @@
 
 /* DockPreviewView */
 "No windows" = "无窗口";
+"Instance not identified" = "尚未识别实例";
+"Click the Dock icon to identify this instance" = "可点击此 Dock 图标以协助识别";
 "Window" = "窗口";
 "Close" = "关闭";
 "Minimize" = "最小化";

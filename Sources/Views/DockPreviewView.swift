@@ -75,7 +75,8 @@ struct DockPreviewView: View {
                 Text(viewModel.appName)
                     .font(.headline)
                     .lineLimit(1)
-                Text(viewModel.isWindowDiscoveryLimited ? t("Window list is limited") :
+                Text(viewModel.isInstanceUnresolved ? t("Instance not identified") :
+                     viewModel.isWindowDiscoveryLimited ? t("Window list is limited") :
                      viewModel.isEnumeratingWindows ? t("Finding windows…") : String(format: t("%d windows"), viewModel.windows.count))
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -195,9 +196,11 @@ struct DockPreviewView: View {
             Image(systemName: "rectangle.on.rectangle.slash")
                 .font(.system(size: 24))
                 .foregroundColor(.secondary)
-            Text(t("No windows"))
+            Text(t(viewModel.isInstanceUnresolved ? "Click the Dock icon to identify this instance" : "No windows"))
                 .font(.caption.weight(.medium))
                 .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, DesignTokens.Spacing.sm)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

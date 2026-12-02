@@ -7,6 +7,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- 修复同一应用包的多个运行实例在 Dock 预览中混用窗口的问题。启动期间可识别的新实例会自动绑定到各自的 Dock 图标。
+- 改进窗口切换失败时的本地诊断，可区分辅助功能枚举失败、目标窗口未找到和聚焦验证失败。
+
 ## [1.4.1] - 2026-11-17
 
 ### Fixed

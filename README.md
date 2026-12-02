@@ -46,6 +46,8 @@ Choose all desktops or the current desktop for the global preview; app-specific 
 
 Hover a Dock icon to see that app’s window thumbnails. Choose a horizontal, vertical, or grid card layout, with scrolling when there are many windows. Go straight to the document you recognize without opening the full preview panel. Prefer pointer gestures? Enable a screen-edge hotspot or shake-to-open in Preferences.
 
+For separate running instances of the same app, Switchly shows the windows of each Dock icon once it can identify its instance. A newly launched instance can be identified automatically.
+
 Hovering Apple Music also shows play / pause, previous, next and Love controls, even when its window is closed. The first time, macOS asks you to allow Switchly to control Music (Automation).
 
 ### Make room for different kinds of work
