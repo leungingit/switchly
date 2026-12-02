@@ -15,11 +15,10 @@ import ApplicationServices
 struct DockIconInfo {
     let appName: String
     let frame: CGRect
-    /// The app bundle URL exposed by the Dock AX item (`AXURL`), e.g.
-    /// `file:///Applications/ChatGPT Atlas.app/`. Unlike the display name this
-    /// uniquely identifies one installed product, so it is the reliable key
-    /// for resolving which running process the hovered icon belongs to.
     let bundleURL: URL?
+    var originalBundleURL: URL? = nil
+    var identity: DockIconIdentity? = nil
+    var isRunning: Bool = false
 }
 
 /// Pure decisions for the dock-hover pointer loop.
@@ -67,10 +66,10 @@ enum DockHoverState {
         panelVisible && !pointerInDockArea && !pointerInPanel
     }
 
-    /// Two icons are the same product when both expose a bundle URL and they
-    /// match, or when only the display name is available and it matches.
+    /// Native snapshots retain the element across frame and layout changes.
     static func iconsIdentical(_ lhs: DockIconInfo?, _ rhs: DockIconInfo) -> Bool {
         guard let lhs else { return false }
+        if let lhsIdentity = lhs.identity, let rhsIdentity = rhs.identity { return lhsIdentity == rhsIdentity }
         if let lhsURL = lhs.bundleURL, let rhsURL = rhs.bundleURL {
             return lhsURL.standardizedFileURL == rhsURL.standardizedFileURL
         }
@@ -233,12 +232,21 @@ class DockHoverMonitor {
     private var autohideDockExtent: CGFloat = 80
     /// How long a Dock icon layout stays authoritative between AX walks.
     private let dockIconCacheInterval: TimeInterval = 0.12
+    private let tracksNativeInstances: Bool
+    private var instanceResolver = DockInstanceResolver()
+    private var observedDockPID: pid_t?
+    private var instanceScan: Task<Void, Never>?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var clickMonitor: Any?
+    private var clickedIcon: (icon: DockIconInfo, time: Date)?
+    private var displayedTarget: DockWindowTarget?
 
     init(queryDockIcons: (() -> [DockIconInfo])? = nil,
          queryDockIconAtPoint: ((CGPoint) -> DockIconInfo?)? = nil,
          prewarmPluginEngine: @escaping (URL) -> Void = { PluginHost.shared.prewarmEngine(for: $0) },
          now: @escaping () -> Date = Date.init) {
-        dockIconQuery = queryDockIcons ?? Self.queryDockIcons
+        tracksNativeInstances = queryDockIcons == nil && queryDockIconAtPoint == nil
+        dockIconQuery = queryDockIcons ?? { Self.queryDockSnapshot()?.icons ?? [] }
         dockPointQuery = queryDockIconAtPoint ?? (queryDockIcons == nil ? Self.queryDockIconAtPoint : nil)
         self.now = now
         self.prewarmPluginEngine = prewarmPluginEngine
@@ -257,10 +265,21 @@ class DockHoverMonitor {
                 self?.enqueueMouseLocation(NSEvent.mouseLocation)
             }
         }
+        if tracksNativeInstances { startInstanceTracking() }
         AppLogger.info("DockHoverMonitor started")
     }
 
     func stop() {
+        instanceScan?.cancel()
+        instanceScan = nil
+        workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        workspaceObservers.removeAll()
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
+        clickedIcon = nil
+        displayedTarget = nil
+        instanceResolver = DockInstanceResolver()
+        observedDockPID = nil
         pointerSamples.clear()
         dockIconScanGeneration += 1
         if let monitor = globalMonitor {
@@ -383,13 +402,15 @@ class DockHoverMonitor {
             let hoveredIcon = dockIconAtLocation(location)
 
             if let icon = hoveredIcon {
+                if tracksNativeInstances, let pid = icon.identity?.dockPID, observedDockPID != pid {
+                    observedDockPID = pid
+                    instanceResolver = DockInstanceResolver()
+                    scheduleInstanceScan()
+                }
                 hideTimer?.invalidate()
                 hideTimer = nil
 
-                // If hovering a different icon than what's currently shown, update.
-                // Compare by bundle URL when available (several products can
-                // share a display name, e.g. ChatGPT and ChatGPT Atlas), and
-                // fall back to the name otherwise.
+                // The AX element distinguishes separate tiles with the same URL.
                 let transition = DockHoverState.iconTransition(currentIcon: currentIcon,
                                                                hoveredIcon: icon,
                                                                isShowing: isShowing)
@@ -401,7 +422,7 @@ class DockHoverMonitor {
                     if transition == .switchImmediately {
                         // Switch to the new app immediately without re-delay.
                         AppLogger.info("Dock hover switched app. appName=\(icon.appName), bundleURL=\(icon.bundleURL?.path ?? "nil")")
-                        DockPreviewPanel.shared.show(forApp: icon.appName, aboveIconFrame: icon.frame, bundleURL: icon.bundleURL)
+                        present(icon)
                     }
                 } else {
                     // 放大动画会在指针不动时改变同一图标的中心与高度；保留延时，只更新锚点。
@@ -409,7 +430,9 @@ class DockHoverMonitor {
                         layoutSettlingUntil = max(layoutSettlingUntil, timestamp.addingTimeInterval(2 * dockIconCacheInterval))
                     }
                     currentIcon = icon
-                    if isShowing { DockPreviewPanel.shared.updateAnchorFrame(icon.frame) }
+                    if isShowing {
+                        DockPreviewPanel.shared.updateAnchorFrame(icon.frame)
+                    }
                 }
 
                 if !isShowing && showDelayTimer == nil {
@@ -605,9 +628,9 @@ class DockHoverMonitor {
     /// Walks the Dock's Accessibility tree and returns every app icon with its
     /// frame and product-root bundle URL. Location matching is not done here —
     /// see `DockHoverState.bestIcon` for why only the layout axis is trusted.
-    private static func queryDockIcons() -> [DockIconInfo] {
-        guard let dockApp = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "Dock" }) else {
-            return []
+    private static func queryDockSnapshot() -> (pid: pid_t, icons: [DockIconInfo])? {
+        guard let dockApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else {
+            return nil
         }
 
         let dockElement = AXUIElementCreateApplication(dockApp.processIdentifier)
@@ -617,20 +640,24 @@ class DockHoverMonitor {
         var childrenValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(dockElement, kAXChildrenAttribute as CFString, &childrenValue) == .success,
               let children = childrenValue as? [AXUIElement],
-              let listElement = children.first else {
-            return []
+              let listElement = children.first(where: { element in
+                  var role: CFTypeRef?
+                  AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+                  return role as? String == kAXListRole as String
+              }) else {
+            return nil
         }
 
         var iconsValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(listElement, kAXChildrenAttribute as CFString, &iconsValue) == .success,
               let axIcons = iconsValue as? [AXUIElement] else {
-            return []
+            return nil
         }
 
-        return axIcons.compactMap(dockIconInfo)
+        return (dockApp.processIdentifier, axIcons.compactMap { dockIconInfo($0, dockPID: dockApp.processIdentifier) })
     }
 
-    private static func dockIconInfo(_ icon: AXUIElement) -> DockIconInfo? {
+    private static func dockIconInfo(_ icon: AXUIElement, dockPID: pid_t) -> DockIconInfo? {
         var subroleValue: CFTypeRef?
         AXUIElementCopyAttributeValue(icon, kAXSubroleAttribute as CFString, &subroleValue)
         let subrole = subroleValue as? String ?? ""
@@ -642,9 +669,6 @@ class DockHoverMonitor {
         AXUIElementCopyAttributeValue(icon, kAXTitleAttribute as CFString, &titleValue)
         guard let appName = titleValue as? String, !appName.isEmpty else { return nil }
 
-        // The Dock AX item exposes AXURL (the app bundle URL), which is
-        // the only reliable identity here — several installed products can
-        // share the same display title (e.g. ChatGPT and ChatGPT Atlas).
         var urlValue: CFTypeRef?
         AXUIElementCopyAttributeValue(icon, kAXURLAttribute as CFString, &urlValue)
         let bundleURL = urlValue as? URL
@@ -666,15 +690,13 @@ class DockHoverMonitor {
 
         let frame = CGRect(origin: position, size: size)
 
-        // Normalize to the product root: apps that ship nested app bundles
-        // (e.g. WeChat's WeChatAppEx.app inside WeChat.app) get their own
-        // Dock icon, but their windows are owned by processes across the
-        // whole containing bundle. Resolving to the nearest enclosing .app
-        // makes both icons resolve to the same product so the preview
-        // shows the product's windows instead of "No windows".
-        let productURL = WindowAttribution.productRootURL(for: bundleURL)
-
-        return DockIconInfo(appName: appName, frame: frame, bundleURL: productURL)
+        var runningValue: CFTypeRef?
+        AXUIElementCopyAttributeValue(icon, "AXIsApplicationRunning" as CFString, &runningValue)
+        return DockIconInfo(appName: appName, frame: frame,
+                            bundleURL: WindowAttribution.productRootURL(for: bundleURL),
+                            originalBundleURL: bundleURL?.standardizedFileURL,
+                            identity: DockIconIdentity(dockPID: dockPID, element: icon),
+                            isRunning: runningValue as? Bool == true)
     }
 
     /// 放大和自动隐藏时，真实 Dock 命中优先于旧矩形；只接受 Dock 进程的应用图标。
@@ -689,7 +711,7 @@ class DockHoverMonitor {
             var pid: pid_t = 0
             guard AXUIElementGetPid(element, &pid) == .success, pid == dock.processIdentifier else { return nil }
             AXUIElementSetMessagingTimeout(element, 0.5)
-            if let icon = dockIconInfo(element) { return icon }
+            if let icon = dockIconInfo(element, dockPID: pid) { return icon }
             var parent: CFTypeRef?
             guard AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parent) == .success,
                   let parent, CFGetTypeID(parent) == AXUIElementGetTypeID() else { return nil }
@@ -698,12 +720,113 @@ class DockHoverMonitor {
         return nil
     }
 
+    private func startInstanceTracking() {
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            let observer = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      app.activationPolicy == .regular || app.bundleIdentifier == "com.apple.dock" else { return }
+                self?.refreshInstancePresentation()
+                self?.scheduleInstanceScan()
+            }
+            workspaceObservers.append(observer)
+        }
+        workspaceObservers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                      object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.confirmClickedInstance(app)
+        })
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            guard let self else { return }
+            self.clickedIcon = nil
+            // An unmoving pointer can outlive the short layout cache. Require
+            // the actual click to agree with the last native hover hit.
+            guard let click = event.cgEvent?.location, let point = self.cachedPointLocation,
+                  abs(point.x - click.x) < 1,
+                  abs(CGDisplayBounds(CGMainDisplayID()).height - point.y - click.y) < 1,
+                  let icon = self.currentIcon, let hit = self.dockIconCache?.icons.first,
+                  DockHoverState.iconsIdentical(icon, hit), hit.frame.contains(click),
+                  self.isShowing, icon.isRunning, self.displayedTarget == .unresolved else { return }
+            self.clickedIcon = (icon, self.now())
+        }
+        scheduleInstanceScan()
+    }
+
+    private func confirmClickedInstance(_ app: NSRunningApplication?) {
+        let click = clickedIcon
+        clickedIcon = nil
+        guard let click, now().timeIntervalSince(click.time) < 0.8,
+              let app, let url = click.icon.originalBundleURL,
+              url.path == app.bundleURL?.standardizedFileURL.path,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
+              let icon = click.icon.identity, let process = DockProcessIdentity(pid: app.processIdentifier) else { return }
+        instanceResolver.confirm(path: url.path, icon: icon, process: process)
+        refreshInstancePresentation()
+    }
+
+    private func scheduleInstanceScan() {
+        instanceScan?.cancel()
+        instanceScan = Task { @MainActor [weak self] in
+            var previous: (pid: pid_t, groups: [String: DockInstanceResolver.Group])?
+            for delay in [0, 180, 350, 750, 1500] {
+                do { try await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000) } catch { return }
+                guard let self else { return }
+                let snapshot = await withCheckedContinuation { continuation in
+                    self.dockIconScanQueue.async {
+                        continuation.resume(returning: Self.queryDockSnapshot())
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                guard let snapshot else { previous = nil; continue }
+                var groups: [String: DockInstanceResolver.Group] = [:]
+                for icon in snapshot.icons where icon.isRunning {
+                    guard let path = icon.originalBundleURL?.path, let identity = icon.identity else { continue }
+                    groups[path, default: .init()].icons.append(identity)
+                }
+                for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+                    guard let path = app.bundleURL?.standardizedFileURL.path, groups[path] != nil,
+                          let process = DockProcessIdentity(pid: app.processIdentifier) else { continue }
+                    groups[path]?.processes.insert(process)
+                }
+                if let previous, previous.pid == snapshot.pid, previous.groups == groups {
+                    self.observedDockPID = snapshot.pid
+                    self.instanceResolver.update(dockPID: snapshot.pid, groups: groups)
+                    self.refreshInstancePresentation()
+                }
+                previous = (snapshot.pid, groups)
+            }
+        }
+    }
+
+    private func windowTarget(for icon: DockIconInfo) -> DockWindowTarget {
+        guard let url = icon.originalBundleURL, let identity = icon.identity else { return .product }
+        guard NSRunningApplication(processIdentifier: identity.dockPID)?.bundleIdentifier == "com.apple.dock" else { return .unresolved }
+        let target = instanceResolver.target(path: url.path, icon: identity,
+                                             livePIDs: DockInstanceResolver.livePIDs(path: url.path))
+        if !icon.isRunning, target != .product { return .unresolved }
+        return target
+    }
+
+    private func refreshInstancePresentation() {
+        guard isShowing, let icon = currentIcon else { return }
+        let target = windowTarget(for: icon)
+        guard target != displayedTarget else { return }
+        present(icon, target: target)
+    }
+
+    private func present(_ icon: DockIconInfo, target resolvedTarget: DockWindowTarget? = nil, completion: (() -> Void)? = nil) {
+        let target = resolvedTarget ?? windowTarget(for: icon)
+        displayedTarget = target
+        DockPreviewPanel.shared.show(forApp: icon.appName, aboveIconFrame: icon.frame, bundleURL: icon.bundleURL,
+                                     originalBundleURL: icon.originalBundleURL, target: target, completion: completion)
+    }
+
     private func showPreview() {
         guard !isShowing, !isPresentationPending, let icon = currentIcon else { return }
         isShowing = true
         isPresentationPending = true
         AppLogger.info("Dock hover triggered show. appName=\(icon.appName), bundleURL=\(icon.bundleURL?.path ?? "nil"), iconFrame=\(icon.frame)")
-        DockPreviewPanel.shared.show(forApp: icon.appName, aboveIconFrame: icon.frame, bundleURL: icon.bundleURL) { [weak self] in
+        present(icon) { [weak self] in
             // The panel is on screen now: the state claimed above is real, so
             // the desync check may police it again.
             self?.isPresentationPending = false
@@ -718,6 +841,7 @@ class DockHoverMonitor {
         isShowing = false
         isPresentationPending = false
         currentIcon = nil
+        displayedTarget = nil
         AppLogger.info("Dock hover leave triggered hide")
         DockPreviewPanel.shared.hide()
     }

@@ -45,6 +45,7 @@
 | --- | --- |
 | [RELEASING.md](engineering/RELEASING.md) | 版本号规则与发布流程（版本真源是 `Resources/Info.plist`） |
 | [native-ui-automation.md](engineering/native-ui-automation.md) | 原生界面自动化：自行打开 Switchly 偏好设置、截图核验与失败定位 |
+| [dock-instance-attribution.md](engineering/dock-instance-attribution.md) | Dock 图标、同路径运行实例和窗口归属的匹配规则 |
 | [window-focus-diagnostics.md](engineering/window-focus-diagnostics.md) | AX 枚举、跨桌面目标及焦点校验的失败阶段与回归方法 |
 | [performance-review-2026-10-20.md](engineering/performance-review-2026-10-20.md) | 性能检查与优化记录 |
 | [idle-performance.md](engineering/idle-performance.md) | 空闲截图开销排查（D01 已被 D02 部分取代） |

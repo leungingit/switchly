@@ -76,6 +76,8 @@
 
 /* DockPreviewView */
 "No windows" = "No windows";
+"Instance not identified" = "Instance not identified";
+"Click the Dock icon to identify this instance" = "Click this Dock icon to help identify the instance";
 "Window" = "Window";
 "Close" = "Close";
 "Minimize" = "Minimize";

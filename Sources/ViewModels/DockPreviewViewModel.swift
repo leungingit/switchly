@@ -34,6 +34,10 @@ class DockPreviewViewModel: ObservableObject {
     private let settingsService: SettingsServiceProtocol
     private let activationTracker: AppActivationTracking
     private var cancellables = Set<AnyCancellable>()
+    @Published private(set) var isInstanceUnresolved = false
+    private var currentTarget: DockWindowTarget = .product
+    private var currentOriginalBundleURL: URL?
+    private var refreshRevision = 0
     private var currentBundleID: String?
     private var currentBundleURL: URL?
 
@@ -53,11 +57,17 @@ class DockPreviewViewModel: ObservableObject {
         setupObservers()
     }
 
-    func showPanel(forApp appName: String, bundleURL: URL? = nil) {
+    func showPanel(forApp appName: String, bundleURL: URL? = nil,
+                   originalBundleURL: URL? = nil, target: DockWindowTarget = .product) {
         // A Dock panel can stay ordered out while Preferences changes. Read
         // before presenting, even if SwiftUI has not mounted its view yet.
         let latest = settingsService.loadSettings()
         if settings != latest { settings = latest }
+        if currentTarget != target || (target != .product && currentOriginalBundleURL != originalBundleURL) {
+            clearPreviewWindows()
+        }
+        currentTarget = target
+        currentOriginalBundleURL = originalBundleURL
         if self.appName != appName { self.appName = appName }
         self.currentBundleURL = bundleURL
         if !isPanelVisible { isPanelVisible = true }
@@ -66,6 +76,7 @@ class DockPreviewViewModel: ObservableObject {
     }
 
     func hidePanel() {
+        refreshRevision += 1
         isPanelVisible = false
         pluginOverlay.stop()
     }
@@ -78,30 +89,41 @@ class DockPreviewViewModel: ObservableObject {
     }
 
     func refreshWindows(forApp appName: String, bundleURL: URL? = nil) {
-        // Resolve the running application. The Dock AX item's bundle URL is
-        // authoritative when present: it uniquely identifies one product even
-        // when several share a display name (e.g. ChatGPT and ChatGPT Atlas),
-        // so name-based matching alone must not select the wrong process.
-        guard let runningApp = findRunningApp(named: appName, bundleURL: bundleURL),
-              let bundleID = runningApp.bundleIdentifier else {
-            AppLogger.warning("Dock preview: could not find running app. appName=\(appName), bundleURL=\(bundleURL?.path ?? "nil")")
-            self.windows = []
-            pluginOverlay.stop()
-            updatePanelWidth()
+        refreshRevision += 1
+        let revision = refreshRevision
+        let instance: DockProcessIdentity?
+        let runningApp: NSRunningApplication?
+        switch currentTarget {
+        case .unresolved:
+            showUnresolvedInstance()
+            return
+        case .instance(let process):
+            guard process.isCurrent else { showUnresolvedInstance(); return }
+            instance = process
+            runningApp = NSRunningApplication(processIdentifier: process.pid)
+        case .product:
+            if let path = currentOriginalBundleURL?.path, DockInstanceResolver.livePIDs(path: path).count > 1 {
+                showUnresolvedInstance()
+                return
+            }
+            instance = nil
+            runningApp = findRunningApp(named: appName, bundleURL: bundleURL)
+        }
+        guard let runningApp, let bundleID = runningApp.bundleIdentifier else {
+            if instance != nil {
+                showUnresolvedInstance()
+            } else {
+                isInstanceUnresolved = false
+                clearPreviewWindows()
+                updatePanelWidth()
+            }
             return
         }
 
-        currentBundleID = bundleID
-
-        // When the Dock icon exposes a bundle URL, attribute windows to the
-        // whole *product* rather than to one process: apps span many processes
-        // (main app, nested bundles such as WeChat's WeChatAppEx.app, renderer
-        // / mini-program helpers) and the windows they open can be owned by
-        // any of them. Matching by an exact URL or PID then shows "No windows"
-        // or the wrong window set (e.g. NoMachine). The product root collapses
-        // the whole bundle tree into one identity.
         let matched: [WindowInfo]
-        if let productRoot = WindowAttribution.productRootURL(for: bundleURL) {
+        if let instance {
+            matched = windowMonitorService.windows(ownedByPID: instance.pid)
+        } else if let productRoot = WindowAttribution.productRootURL(for: bundleURL) {
             matched = windowMonitorService.windows(ownedBy: productRoot)
         } else {
             // No bundle URL (name-based resolution): match by PID. Filtering
@@ -112,6 +134,14 @@ class DockPreviewViewModel: ObservableObject {
                 window.ownerPID == runningApp.processIdentifier
             }
         }
+        guard revision == refreshRevision else { return }
+        if let instance, !instance.isCurrent { showUnresolvedInstance(); return }
+        if instance == nil, let path = currentOriginalBundleURL?.path, DockInstanceResolver.livePIDs(path: path).count > 1 {
+            showUnresolvedInstance()
+            return
+        }
+        isInstanceUnresolved = false
+        currentBundleID = bundleID
         AppLogger.info("Refreshing dock preview windows. appName=\(appName), bundleURL=\(bundleURL?.path ?? "nil"), resolvedPID=\(runningApp.processIdentifier), matchedCount=\(matched.count)")
 
         // 监控器每约 2s 触发一次刷新；@Published 对同值赋值也会发布，
@@ -126,6 +156,21 @@ class DockPreviewViewModel: ObservableObject {
         if selectedWindow?.id != newSelected?.id { selectedWindow = newSelected }
         updatePanelWidth()
         updatePluginOverlay(app: runningApp, bundleID: bundleID)
+    }
+
+    private func clearPreviewWindows() {
+        currentBundleID = nil
+        if !windows.isEmpty { windows = [] }
+        if selectedWindow != nil { selectedWindow = nil }
+        if isEnumeratingWindows { isEnumeratingWindows = false }
+        if isWindowDiscoveryLimited { isWindowDiscoveryLimited = false }
+        pluginOverlay.stop()
+    }
+
+    private func showUnresolvedInstance() {
+        if !isInstanceUnresolved { isInstanceUnresolved = true }
+        clearPreviewWindows()
+        updatePanelWidth()
     }
 
     /// Plugins render per app; the first window (if any) supplies ctx.window.

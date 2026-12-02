@@ -22,6 +22,7 @@ protocol WindowMonitorServiceProtocol {
     func getWindows(for bundleIdentifier: String, appName: String) -> [WindowInfo]
     func getWindows(for app: MonitoredApp) -> [WindowInfo]
     func windows(ownedBy bundleURL: URL) -> [WindowInfo]
+    func windows(ownedByPID pid: pid_t) -> [WindowInfo]
     func getVisibleWindowCount(for bundleIdentifier: String) -> Int
     func filterWindows(_ windows: [WindowInfo], by strategy: PreviewStrategy) -> [WindowInfo]
     func filterWindows(_ windows: [WindowInfo], by searchText: String) -> [WindowInfo]
@@ -31,6 +32,9 @@ protocol WindowMonitorServiceProtocol {
 extension WindowMonitorServiceProtocol {
     var isEnumeratingWindows: Bool { false }
     var isWindowDiscoveryLimited: Bool { false }
+    func windows(ownedByPID pid: pid_t) -> [WindowInfo] {
+        getAllWindows().filter { $0.ownerPID == pid }
+    }
     /// 在同一份窗口快照中匹配应用，避免每个应用都重新枚举系统窗口。
     func filterWindows(_ windows: [WindowInfo], for bundleIdentifier: String, appName: String?) -> [WindowInfo] {
         let normalizedName = appName?.lowercased()
@@ -153,11 +157,17 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         loadWindows(ownedBy: nil)
     }
 
-    /// Dock 只为目标产品处理归属和 AX 去重；其他产品不进入其同步热路径。
-    private func loadWindows(ownedBy productRoot: URL?) -> [WindowInfo] {
+    func windows(ownedByPID pid: pid_t) -> [WindowInfo] {
+        loadWindows(ownedBy: nil, ownerPID: pid)
+    }
+
+    /// Dock 只为目标处理窗口归属和 AX 去重。
+    private func loadWindows(ownedBy productRoot: URL?, ownerPID: pid_t? = nil) -> [WindowInfo] {
         let onScreen = getOnScreenWindows()
         let ownerPIDs: Set<pid_t>?
-        if let productRoot {
+        if let ownerPID {
+            ownerPIDs = [ownerPID]
+        } else if let productRoot {
             // 从窗口快照的唯一 PID 匹配，保留未出现在 runningApplications 中的辅助进程。
             let candidates = Set(onScreen.map(\.ownerPID) + (accessibilityWindowsCache?.windows.map(\.ownerPID) ?? []))
             ownerPIDs = Set(candidates.filter { pid in
