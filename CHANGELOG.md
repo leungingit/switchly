@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-02
+
 ### Fixed
 
 - 修复同一应用包的多个运行实例在 Dock 预览中混用窗口的问题。启动期间可识别的新实例会自动绑定到各自的 Dock 图标。
@@ -486,7 +488,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - English and Simplified Chinese localizations.
 - MIT license and privacy policy.
 
-[Unreleased]: https://github.com/leungingit/switchly/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/leungingit/switchly/compare/v1.4.2...HEAD
+[1.4.2]: https://github.com/leungingit/switchly/releases/tag/v1.4.2
 [1.4.1]: https://github.com/leungingit/switchly/releases/tag/v1.4.1
 [1.4.0]: https://github.com/leungingit/switchly/releases/tag/v1.4.0
 [1.3.0]: https://github.com/leungingit/switchly/releases/tag/v1.3.0
