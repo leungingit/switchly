@@ -12,6 +12,7 @@ import Combine
 
 class DockPreviewPanel: NSPanel {
     static let shared = DockPreviewPanel(viewModel: DockPreviewViewModel())
+    private static let overlayPresentationWait: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(250)
 
     private var keyDownMonitor: Any?
     private var isDismissing = false
@@ -27,6 +28,7 @@ class DockPreviewPanel: NSPanel {
     private var currentIconFrame: CGRect = .zero
     private var presentationRevision = 0
     private var isPresentationScheduled = false
+    private var presentationCancellable: AnyCancellable?
     private var layoutTarget: NSRect?
 
     init(viewModel: DockPreviewViewModel) {
@@ -136,53 +138,48 @@ class DockPreviewPanel: NSPanel {
         presentationRevision += 1
         let revision = presentationRevision
         isPresentationScheduled = true
+        presentationCancellable?.cancel()
         viewModel.showPanel(forApp: appName, bundleURL: bundleURL, originalBundleURL: originalBundleURL, target: target)
-        // Resize and position after the view model has loaded windows.
-        DispatchQueue.main.async { [weak self] in
-            guard let self else {
+        guard presentationRevision == revision else { return }
+        // 慢查询最多延后首次展示 250 ms。未复核的窗口组由服务暂缓发布。
+        let deadline = Just(()).delay(for: Self.overlayPresentationWait, scheduler: DispatchQueue.main)
+        presentationCancellable = viewModel.$isResolvingWindowOverlays
+            .filter { !$0 }
+            .map { _ in () }
+            .merge(with: deadline)
+            .receive(on: DispatchQueue.main)
+            .prefix(1)
+            .sink { [weak self] in
+                guard let self, self.presentationRevision == revision else { return }
+                self.presentPreparedPreview(appName: appName, bundleURL: bundleURL)
                 completion?()
-                return
             }
-            guard self.presentationRevision == revision else {
-                completion?()
-                return
-            }
-            self.isPresentationScheduled = false
-            let finalFrame = self.frameForCurrentContent()
-            if self.isVisible {
-                // Hovering a different Dock icon: slide the panel to the new
-                // icon (position + width) with the morph timing. Bumping the
-                // generation also cancels a dismissal animation that may
-                // still be fading the panel out.
-                self.generation += 1
-                self.isDismissing = false
-                self.moveToContentFrame()
-                Motion.fadePanel(self, to: 1, duration: MotionTokens.morphDuration)
-            } else {
-                // First show: grow out of the Dock icon — start one lift-step
-                // lower and fully transparent, then spring up into place.
-                // Counted only here: sliding between already-hovered icons
-                // re-shows a visible panel and must not re-count.
-                UsageStatisticsService.shared.record(.previewPresented, source: .dockHover, at: Date())
-                self.generation += 1
-                self.isDismissing = false
-                var startFrame = finalFrame
-                startFrame.origin.y -= MotionTokens.dockLift
-                self.setFrame(startFrame, display: true)
-                self.alphaValue = 0
-                self.orderFront(nil)
-                self.layoutTarget = finalFrame
-                Motion.fadePanel(self, to: 1, duration: MotionTokens.morphDuration)
-                Motion.movePanel(self, to: finalFrame, duration: MotionTokens.morphDuration)
-            }
-            // Publish here rather than relying on the $windows sink: the
-            // panel only becomes visible in this block, and the sink fires
-            // before that (the view model assigns windows synchronously in
-            // showPanel, ahead of orderFront).
-            self.publishRefreshInterest()
-            AppLogger.info("Showing dock preview panel. appName=\(appName), bundleURL=\(bundleURL?.path ?? "nil"), isVisible=\(self.isVisible)")
-            completion?()
+    }
+
+    private func presentPreparedPreview(appName: String, bundleURL: URL?) {
+        isPresentationScheduled = false
+        // A new presentation also invalidates any dismissal animation.
+        generation += 1
+        isDismissing = false
+        if isVisible {
+            moveToContentFrame()
+            Motion.fadePanel(self, to: 1, duration: MotionTokens.morphDuration)
+        } else {
+            // First show: grow out of the Dock icon and count the presentation once.
+            UsageStatisticsService.shared.record(.previewPresented, source: .dockHover, at: Date())
+            let finalFrame = frameForCurrentContent()
+            var startFrame = finalFrame
+            startFrame.origin.y -= MotionTokens.dockLift
+            setFrame(startFrame, display: true)
+            alphaValue = 0
+            orderFront(nil)
+            layoutTarget = finalFrame
+            Motion.fadePanel(self, to: 1, duration: MotionTokens.morphDuration)
+            Motion.movePanel(self, to: finalFrame, duration: MotionTokens.morphDuration)
         }
+        // The window list can publish before the panel is ordered front.
+        publishRefreshInterest()
+        AppLogger.info("Showing dock preview panel. appName=\(appName), bundleURL=\(bundleURL?.path ?? "nil"), isVisible=\(isVisible)")
     }
 
     private func moveToContentFrame(size: CGSize? = nil) {
@@ -262,12 +259,14 @@ class DockPreviewPanel: NSPanel {
         layoutTarget = nil
         presentationRevision += 1
         isPresentationScheduled = false
+        presentationCancellable?.cancel()
+        presentationCancellable = nil
+        if viewModel.isPanelVisible { viewModel.hidePanel() }
         guard !isDismissing else {
             return
         }
         isDismissing = true
         let generationAtDismiss = generation
-        viewModel.hidePanel()
         AppLogger.info("Hiding dock preview panel. isVisible=\(isVisible)")
         Motion.fadePanel(self, to: 0, duration: MotionTokens.panelDuration) { [weak self] in
             guard let self else {

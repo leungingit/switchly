@@ -7,6 +7,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- 修复飞书等应用的透明覆盖窗在首次打开或后台复核期间短暂进入 Dock 预览、造成双卡片闪现和周期性滑动的问题。
+
 ## [1.4.2] - 2026-12-02
 
 ### Fixed
