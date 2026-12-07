@@ -57,6 +57,8 @@ enum DesignTokens {
         static let maximumNativeReadingOpacity: Double = 0.85
         /// A structural card outline, independent of optional optical highlights.
         static let groupBorderOpacity: Double = 0.25
+        /// A floating panel's edge, independent of density and reflections.
+        static let panelBorderOpacity: Double = 0.22
     }
 
     /// Dock preview plugin overlays (docs/dock-preview-plugins-design.md §3.5).

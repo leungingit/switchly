@@ -55,9 +55,9 @@ struct DockPreviewView: View {
             isActive: (settings.enableBackgroundBlur && settings.crystalMaterial.glassStyle != .opaque),
             opacity: backgroundOpacity,
             cornerRadius: GlassPanelCorner.radius,
-            material: settings.crystalMaterial
+            material: settings.crystalMaterial,
+            showsBoundary: true
         )
-        .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
         .preferredColorScheme(settings.theme.colorScheme)
         .onExitCommand {
             viewModel.hidePanel()

@@ -642,9 +642,9 @@ struct PreviewView: View {
             isActive: (settings.enableBackgroundBlur && settings.crystalMaterial.glassStyle != .opaque),
             opacity: backgroundOpacity,
             cornerRadius: GlassPanelCorner.radius,
-            material: settings.crystalMaterial
+            material: settings.crystalMaterial,
+            showsBoundary: true
         )
-        .shadow(color: .black.opacity(0.24), radius: 22, x: 0, y: 12)
         .onAppear {
             viewModel.updateGridColumnCount(width: viewModel.panelSize.width, settings: settings)
             viewModel.refreshWindows()
