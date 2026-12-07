@@ -13,6 +13,7 @@ import AppKit
 class DockPreviewViewModel: ObservableObject {
     @Published var windows: [WindowInfo] = []
     @Published private(set) var isEnumeratingWindows = false
+    @Published private(set) var isResolvingWindowOverlays = false
     @Published private(set) var isWindowDiscoveryLimited = false
     @Published var selectedWindow: WindowInfo?
     @Published var isPanelVisible: Bool = false
@@ -120,20 +121,10 @@ class DockPreviewViewModel: ObservableObject {
             return
         }
 
-        let matched: [WindowInfo]
-        if let instance {
-            matched = windowMonitorService.windows(ownedByPID: instance.pid)
-        } else if let productRoot = WindowAttribution.productRootURL(for: bundleURL) {
-            matched = windowMonitorService.windows(ownedBy: productRoot)
-        } else {
-            // No bundle URL (name-based resolution): match by PID. Filtering
-            // by bundle identifier or name could pull in another product that
-            // shares the same bundle ID or display name.
-            let allWindows = windowMonitorService.getAllWindows()
-            matched = allWindows.filter { window in
-                window.ownerPID == runningApp.processIdentifier
-            }
-        }
+        // 已绑定实例和按名称匹配的目标只查其 PID，避免混入同名产品或另一实例。
+        let productRoot = instance == nil ? WindowAttribution.productRootURL(for: bundleURL) : nil
+        let snapshot = windowMonitorService.dockWindows(ownedBy: productRoot, fallbackPID: runningApp.processIdentifier)
+        let matched = snapshot.windows
         guard revision == refreshRevision else { return }
         if let instance, !instance.isCurrent { showUnresolvedInstance(); return }
         if instance == nil, let path = currentOriginalBundleURL?.path, DockInstanceResolver.livePIDs(path: path).count > 1 {
@@ -142,13 +133,13 @@ class DockPreviewViewModel: ObservableObject {
         }
         isInstanceUnresolved = false
         currentBundleID = bundleID
-        AppLogger.info("Refreshing dock preview windows. appName=\(appName), bundleURL=\(bundleURL?.path ?? "nil"), resolvedPID=\(runningApp.processIdentifier), matchedCount=\(matched.count)")
+        AppLogger.info("Refreshing dock preview windows. appName=\(appName), bundleURL=\(bundleURL?.path ?? "nil"), resolvedPID=\(runningApp.processIdentifier), matchedCount=\(matched.count), resolvingOverlays=\(snapshot.isResolvingOverlays)")
 
         // 监控器每约 2s 触发一次刷新；@Published 对同值赋值也会发布，
         // 会让面板内容重绘并以相同 frame 重复 setFrame（周期性闪白）。内容未变则不赋值。
         if !Self.sameWindows(windows, matched) { self.windows = matched }
         // 监控器每约 2s 会后台重扫 AX 窗口；已有窗口时的刷新不应让标题栏闪出“正在查找”。
-        let enumerating = windowMonitorService.isEnumeratingWindows && matched.isEmpty
+        let enumerating = (windowMonitorService.isEnumeratingWindows || snapshot.isResolvingOverlays) && matched.isEmpty
         if isEnumeratingWindows != enumerating { isEnumeratingWindows = enumerating }
         let limited = windowMonitorService.isWindowDiscoveryLimited
         if isWindowDiscoveryLimited != limited { isWindowDiscoveryLimited = limited }
@@ -156,6 +147,9 @@ class DockPreviewViewModel: ObservableObject {
         if selectedWindow?.id != newSelected?.id { selectedWindow = newSelected }
         updatePanelWidth()
         updatePluginOverlay(app: runningApp, bundleID: bundleID)
+        if isResolvingWindowOverlays != snapshot.isResolvingOverlays {
+            isResolvingWindowOverlays = snapshot.isResolvingOverlays
+        }
     }
 
     private func clearPreviewWindows() {
@@ -165,6 +159,7 @@ class DockPreviewViewModel: ObservableObject {
         if isEnumeratingWindows { isEnumeratingWindows = false }
         if isWindowDiscoveryLimited { isWindowDiscoveryLimited = false }
         pluginOverlay.stop()
+        if isResolvingWindowOverlays { isResolvingWindowOverlays = false }
     }
 
     private func showUnresolvedInstance() {

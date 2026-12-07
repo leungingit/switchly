@@ -292,6 +292,7 @@ class DockHoverMonitor {
         showDelayTimer = nil
         hideTimer?.invalidate()
         hideTimer = nil
+        if isPresentationPending { DockPreviewPanel.shared.hide() }
         isShowing = false
         isPresentationPending = false
         currentIcon = nil
@@ -452,6 +453,10 @@ class DockHoverMonitor {
             // Cursor left both the Dock area and the panel - schedule a hide.
             showDelayTimer?.invalidate()
             showDelayTimer = nil
+            if isPresentationPending && !DockPreviewPanel.shared.isVisible {
+                hidePreview()
+                return
+            }
 
             // Dismiss whenever the panel is actually on screen, even when the
             // monitor's isShowing flag is stale (a desync must never strand a
@@ -814,23 +819,21 @@ class DockHoverMonitor {
         present(icon, target: target)
     }
 
-    private func present(_ icon: DockIconInfo, target resolvedTarget: DockWindowTarget? = nil, completion: (() -> Void)? = nil) {
+    private func present(_ icon: DockIconInfo, target resolvedTarget: DockWindowTarget? = nil) {
         let target = resolvedTarget ?? windowTarget(for: icon)
         displayedTarget = target
+        isPresentationPending = true
         DockPreviewPanel.shared.show(forApp: icon.appName, aboveIconFrame: icon.frame, bundleURL: icon.bundleURL,
-                                     originalBundleURL: icon.originalBundleURL, target: target, completion: completion)
+                                     originalBundleURL: icon.originalBundleURL, target: target) { [weak self] in
+            self?.isPresentationPending = false
+        }
     }
 
     private func showPreview() {
         guard !isShowing, !isPresentationPending, let icon = currentIcon else { return }
         isShowing = true
-        isPresentationPending = true
         AppLogger.info("Dock hover triggered show. appName=\(icon.appName), bundleURL=\(icon.bundleURL?.path ?? "nil"), iconFrame=\(icon.frame)")
-        present(icon) { [weak self] in
-            // The panel is on screen now: the state claimed above is real, so
-            // the desync check may police it again.
-            self?.isPresentationPending = false
-        }
+        present(icon)
     }
 
     private func hidePreview() {

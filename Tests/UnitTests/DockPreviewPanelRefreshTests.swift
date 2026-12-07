@@ -6,6 +6,7 @@ import Combine
 private final class PanelRefreshMonitor: WindowMonitorServiceProtocol {
     var windows: [WindowInfo] = []
     var reads = 0
+    var resolvingOverlays = false
     func startMonitoring() {}
     func stopMonitoring() {}
     func getAllWindows() -> [WindowInfo] { reads += 1; return windows }
@@ -14,6 +15,10 @@ private final class PanelRefreshMonitor: WindowMonitorServiceProtocol {
     func getWindows(for bundleIdentifier: String, appName: String) -> [WindowInfo] { windows }
     func getWindows(for app: MonitoredApp) -> [WindowInfo] { windows }
     func windows(ownedBy bundleURL: URL) -> [WindowInfo] { reads += 1; return windows }
+    func dockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot {
+        reads += 1
+        return DockWindowSnapshot(windows: windows, isResolvingOverlays: resolvingOverlays)
+    }
     func getVisibleWindowCount(for bundleIdentifier: String) -> Int { windows.count }
     func filterWindows(_ windows: [WindowInfo], by strategy: PreviewStrategy) -> [WindowInfo] { windows }
     func filterWindows(_ windows: [WindowInfo], by searchText: String) -> [WindowInfo] { windows }
@@ -41,6 +46,35 @@ private final class FrameCountingDockPanel: DockPreviewPanel {
 }
 
 final class DockPreviewPanelRefreshTests: XCTestCase {
+    @MainActor
+    func testColdDockPresentationUsesResolvedOverlaySnapshot() async throws {
+        let finder = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first)
+        let suite = "com.switchly.tests.dock-overlay-initial.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let monitor = PanelRefreshMonitor()
+        monitor.resolvingOverlays = true
+        let model = DockPreviewViewModel(windowMonitorService: monitor, windowSwitchService: PanelNoopSwitcher(),
+                                        settingsService: SettingsService(defaults: defaults))
+        let panel = FrameCountingDockPanel(viewModel: model, overlayPresentationDeadline: {
+            Empty(completeImmediately: false).eraseToAnyPublisher()
+        })
+        defer { panel.hide(); panel.orderOut(nil) }
+        let shown = expectation(description: "resolved panel ordered front")
+        panel.show(forApp: finder.localizedName ?? "Finder", aboveIconFrame: CGRect(x: 200, y: 40, width: 64, height: 64)) {
+            XCTAssertEqual(model.windows.map(\.id), [9102])
+            shown.fulfill()
+        }
+        XCTAssertTrue(model.isResolvingWindowOverlays)
+        XCTAssertFalse(panel.isVisible)
+        monitor.windows = [WindowInfo(id: 9102, ownerPID: finder.processIdentifier, ownerName: "Finder",
+                                      windowTitle: "Standard", bounds: .zero, isOnCurrentSpace: true, windowNumber: 9102)]
+        monitor.resolvingOverlays = false
+        NotificationCenter.default.post(name: .windowListDidRefresh, object: nil)
+        await fulfillment(of: [shown], timeout: 5)
+        XCTAssertFalse(model.isResolvingWindowOverlays)
+    }
+
     @MainActor
     func testMagnificationAnchorUpdateMovesWithoutReloadingWindows() async throws {
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
@@ -74,15 +108,21 @@ final class DockPreviewPanelRefreshTests: XCTestCase {
         let suite = "com.switchly.tests.dock-hide-pending.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = DockPreviewViewModel(windowMonitorService: PanelRefreshMonitor(),
+        let monitor = PanelRefreshMonitor()
+        monitor.resolvingOverlays = true
+        let model = DockPreviewViewModel(windowMonitorService: monitor,
             windowSwitchService: PanelNoopSwitcher(), settingsService: SettingsService(defaults: defaults))
         let panel = FrameCountingDockPanel(viewModel: model)
         defer { panel.orderOut(nil) }
-        panel.show(forApp: finder.localizedName ?? "Finder", aboveIconFrame: CGRect(x: 200, y: 40, width: 64, height: 64))
+        let shown = expectation(description: "cancelled presentation stays hidden")
+        shown.isInverted = true
+        panel.show(forApp: finder.localizedName ?? "Finder", aboveIconFrame: CGRect(x: 200, y: 40, width: 64, height: 64)) {
+            shown.fulfill()
+        }
         panel.hide()
-        let drained = expectation(description: "queued presentation drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        await fulfillment(of: [drained], timeout: 1)
+        monitor.resolvingOverlays = false
+        NotificationCenter.default.post(name: .windowListDidRefresh, object: nil)
+        await fulfillment(of: [shown], timeout: 0.4)
         XCTAssertFalse(panel.isVisible, "离开 Dock 后，迟到的展示任务不能把面板重新显示")
         XCTAssertFalse(model.isPanelVisible)
     }

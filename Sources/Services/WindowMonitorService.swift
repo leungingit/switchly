@@ -9,6 +9,11 @@ import Foundation
 import CoreGraphics
 import AppKit
 
+struct DockWindowSnapshot {
+    let windows: [WindowInfo]
+    var isResolvingOverlays = false
+}
+
 protocol WindowMonitorServiceProtocol {
     func startMonitoring()
     func stopMonitoring()
@@ -23,6 +28,7 @@ protocol WindowMonitorServiceProtocol {
     func getWindows(for app: MonitoredApp) -> [WindowInfo]
     func windows(ownedBy bundleURL: URL) -> [WindowInfo]
     func windows(ownedByPID pid: pid_t) -> [WindowInfo]
+    func dockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot
     func getVisibleWindowCount(for bundleIdentifier: String) -> Int
     func filterWindows(_ windows: [WindowInfo], by strategy: PreviewStrategy) -> [WindowInfo]
     func filterWindows(_ windows: [WindowInfo], by searchText: String) -> [WindowInfo]
@@ -34,6 +40,10 @@ extension WindowMonitorServiceProtocol {
     var isWindowDiscoveryLimited: Bool { false }
     func windows(ownedByPID pid: pid_t) -> [WindowInfo] {
         getAllWindows().filter { $0.ownerPID == pid }
+    }
+    func dockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot {
+        let windows = productRoot.map { self.windows(ownedBy: $0) } ?? self.windows(ownedByPID: fallbackPID)
+        return DockWindowSnapshot(windows: windows)
     }
     /// 在同一份窗口快照中匹配应用，避免每个应用都重新枚举系统窗口。
     func filterWindows(_ windows: [WindowInfo], for bundleIdentifier: String, appName: String?) -> [WindowInfo] {
@@ -154,15 +164,20 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
     }
     
     func getAllWindows() -> [WindowInfo] {
-        loadWindows(ownedBy: nil)
+        loadWindows(ownedBy: nil).windows
     }
 
     func windows(ownedByPID pid: pid_t) -> [WindowInfo] {
-        loadWindows(ownedBy: nil, ownerPID: pid)
+        loadWindows(ownedBy: nil, ownerPID: pid).windows
+    }
+
+    func dockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot {
+        loadWindows(ownedBy: productRoot, ownerPID: productRoot == nil ? fallbackPID : nil, deferUnverifiedOverlays: true)
     }
 
     /// Dock 只为目标处理窗口归属和 AX 去重。
-    private func loadWindows(ownedBy productRoot: URL?, ownerPID: pid_t? = nil) -> [WindowInfo] {
+    private func loadWindows(ownedBy productRoot: URL?, ownerPID: pid_t? = nil,
+                             deferUnverifiedOverlays: Bool = false) -> DockWindowSnapshot {
         let onScreen = getOnScreenWindows()
         let ownerPIDs: Set<pid_t>?
         if let ownerPID {
@@ -179,13 +194,16 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         }
         var windows = onScreen.filter { ownerPIDs?.contains($0.ownerPID) ?? true }
 
-        let accessibilityWindows = getAccessibilityWindowsCached(excluding: Set(windows.map(\.id)), ownedBy: ownerPIDs)
+        let onScreenIDs = Set(windows.map(\.id))
+        let accessibilityWindows = getAccessibilityWindowsCached(excluding: onScreenIDs, ownedBy: ownerPIDs)
         windows.append(contentsOf: accessibilityWindows)
 
-        windows = removeOverlayTwins(from: windows)
-
-        AppLogger.verbose("Loaded all windows. rawCount=\(windows.count), accessibilityCount=\(accessibilityWindows.count)")
-        return windows.filter { $0.isOnCurrentSpace } + windows.filter { !$0.isOnCurrentSpace }
+        let snapshot = deferUnverifiedOverlays && !isWindowDiscoveryLimited
+            ? overlayTwinSnapshot(from: windows, awaitingOnScreenIDs: onScreenIDs)
+            : DockWindowSnapshot(windows: removeOverlayTwins(from: windows))
+        let ordered = snapshot.windows.filter { $0.isOnCurrentSpace } + snapshot.windows.filter { !$0.isOnCurrentSpace }
+        AppLogger.verbose("Loaded all windows. count=\(ordered.count), accessibilityCount=\(accessibilityWindows.count)")
+        return DockWindowSnapshot(windows: ordered, isResolvingOverlays: snapshot.isResolvingOverlays)
     }
 
     /// Fast path used by the monitor hot-loop. Returns only on-screen windows
@@ -505,6 +523,11 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         case filtered(Set<CGWindowID>, date: Date)
         case failed(date: Date)
 
+        var standardIDs: Set<CGWindowID>? {
+            if case .filtered(let ids, _) = self { return ids }
+            return nil
+        }
+
         var date: Date {
             switch self {
             case .filtered(_, let date), .failed(let date):
@@ -538,10 +561,14 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
     /// When the same app owns multiple windows with identical bounds, consult
     /// the app's Accessibility hierarchy and keep only the "standard" window.
     func removeOverlayTwins(from windows: [WindowInfo]) -> [WindowInfo] {
+        overlayTwinSnapshot(from: windows, awaitingOnScreenIDs: []).windows
+    }
+
+    func overlayTwinSnapshot(from windows: [WindowInfo], awaitingOnScreenIDs: Set<CGWindowID>) -> DockWindowSnapshot {
         let now = overlayTwinClock()
-        pruneOverlayTwinCache(referenceDate: now)
 
         var excluded: Set<CGWindowID> = []
+        var initialRequests: [OverlayTwinQueryRequest] = []
         var requests: [OverlayTwinQueryRequest] = []
         // Overlays share the real window's desktop. Windows on another desktop are
         // not in kAXWindows, so they can never match the AX "standard" set and
@@ -561,26 +588,28 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
                 continue
             }
 
-            guard let cached = overlayTwinCache[key] else {
-                requests.append(OverlayTwinQueryRequest(ownerPID: pid, group: group, key: key))
+            let cached = overlayTwinCache[key]
+            // 只暂缓可由当前屏幕快照完整复核的未知组。已确认的组走正常刷新。
+            if cached == nil && group.allSatisfy({ awaitingOnScreenIDs.contains($0.id) }) {
+                excluded.formUnion(group.map(\.id))
+                initialRequests.append(OverlayTwinQueryRequest(ownerPID: pid, group: group, key: key))
                 continue
             }
-            if case .filtered(let standardIDs, _) = cached {
-                applyOverlayTwinFilter(
-                    standardIDs: standardIDs,
-                    to: group,
-                    ownerPID: pid,
-                    excluded: &excluded
-                )
+            if cached.map({ now.timeIntervalSince($0.date) >= Self.accessibilityCacheTTL }) ?? true {
+                requests.append(OverlayTwinQueryRequest(ownerPID: pid, group: group, key: key))
+            }
+            // 同一窗口签名在后台复核期间继续使用已验证的结果，避免覆盖窗短暂进入布局。
+            let dropped = overlayTwinExcludedIDs(standardIDs: cached?.standardIDs, group: group)
+            if !dropped.isEmpty {
+                excluded.formUnion(dropped)
+                AppLogger.info("Removed overlay twin windows. ownerPID=\(pid), dropped=\(dropped.count)")
             }
         }
 
-        scheduleOverlayTwinQueries(requests: requests, revision: enumerationRevision)
+        scheduleOverlayTwinQueries(requests: initialRequests + requests, revision: enumerationRevision)
 
-        guard !excluded.isEmpty else {
-            return windows
-        }
-        return windows.filter { !excluded.contains($0.id) }
+        return DockWindowSnapshot(windows: windows.filter { !excluded.contains($0.id) },
+                                  isResolvingOverlays: !initialRequests.isEmpty)
     }
 
     /// 按源窗口顺序分组；只有 Space 归属明确且不在其他桌面的窗口参与去重。
@@ -634,17 +663,11 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         )
     }
 
-    private func applyOverlayTwinFilter(
-        standardIDs: Set<CGWindowID>,
-        to group: [WindowInfo],
-        ownerPID: pid_t,
-        excluded: inout Set<CGWindowID>
-    ) {
-        let matched = group.filter { standardIDs.contains($0.id) }
-        guard !matched.isEmpty, matched.count < group.count else { return }
-        let dropped = Set(group.map(\.id)).subtracting(matched.map(\.id))
-        excluded.formUnion(dropped)
-        AppLogger.info("Removed overlay twin windows. ownerPID=\(ownerPID), dropped=\(dropped.count)")
+    private func overlayTwinExcludedIDs(standardIDs: Set<CGWindowID>?, group: [WindowInfo]) -> Set<CGWindowID> {
+        guard let standardIDs else { return [] }
+        let ids = Set(group.map(\.id))
+        guard !ids.isDisjoint(with: standardIDs) else { return [] }
+        return ids.subtracting(standardIDs)
     }
 
     private func scheduleOverlayTwinQueries(requests: [OverlayTwinQueryRequest], revision: Int) {
@@ -726,8 +749,7 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
 
         let currentGroups = overlayTwinGroups(from: getOnScreenWindows())
         let now = overlayTwinClock()
-        pruneOverlayTwinCache(referenceDate: now)
-        var didFilter = false
+        var shouldRefresh = false
 
         for result in results {
             let request = result.request
@@ -747,27 +769,26 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
                 continue
             }
 
+            let cached = overlayTwinCache[currentKey]
+            let previous = overlayTwinExcludedIDs(standardIDs: cached?.standardIDs, group: currentGroup)
+            let updated = overlayTwinExcludedIDs(standardIDs: result.standardIDs, group: currentGroup)
+            // 首次复核完成时 Dock 需要收到结果，包括保留所有候选的情况。
+            if cached == nil || previous != updated { shouldRefresh = true }
+
             if let standardIDs = result.standardIDs {
                 overlayTwinCache[currentKey] = .filtered(standardIDs, date: now)
-                let matched = currentGroup.filter { standardIDs.contains($0.id) }
-                if !matched.isEmpty, matched.count < currentGroup.count {
-                    didFilter = true
-                }
             } else {
                 overlayTwinCache[currentKey] = .failed(date: now)
             }
         }
 
-        pruneOverlayTwinCache(referenceDate: now)
-        if didFilter {
+        trimOverlayTwinCache()
+        if shouldRefresh {
             refreshWindowList()
         }
     }
 
-    private func pruneOverlayTwinCache(referenceDate: Date) {
-        overlayTwinCache = overlayTwinCache.filter {
-            referenceDate.timeIntervalSince($0.value.date) < Self.accessibilityCacheTTL
-        }
+    private func trimOverlayTwinCache() {
         guard overlayTwinCache.count > Self.overlayTwinCacheLimit else { return }
         let newest = overlayTwinCache
             .sorted { $0.value.date > $1.value.date }
@@ -950,7 +971,7 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         guard let productRoot = WindowAttribution.productRootURL(for: bundleURL) else {
             return []
         }
-        let matched = loadWindows(ownedBy: productRoot)
+        let matched = loadWindows(ownedBy: productRoot).windows
         AppLogger.info("Matched windows by product root. bundleURL=\(bundleURL.path), root=\(productRoot.path), count=\(matched.count)")
         return matched
     }

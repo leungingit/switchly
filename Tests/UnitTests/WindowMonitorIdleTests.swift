@@ -95,6 +95,43 @@ final class WindowMonitorIdleTests: XCTestCase {
     }
 
     @MainActor
+    func testOverlayTwinRenewalKeepsLastVerifiedWindowsUntilAXCompletes() async throws {
+        let filtered = expectation(description: "initial filter published")
+        let renewalStarted = expectation(description: "expired filter rechecked off main")
+        let restored = expectation(description: "inconclusive renewal restores candidates")
+        let releaseRenewal = DispatchSemaphore(value: 0)
+        let calls = LockedQueryProbe()
+        let pid = try finderPID()
+        let windows = [overlayWindow(id: 871, ownerPID: pid), overlayWindow(id: 872, ownerPID: pid)]
+        var now = Date(timeIntervalSinceReferenceDate: 0)
+        let monitor = OverlayFixtureMonitor(fixtures: windows, clock: { now }, provider: { _, _ in
+            if calls.recordCall() == 1 { return [windows[0].id] }
+            renewalStarted.fulfill()
+            _ = releaseRenewal.wait(timeout: .now() + 2)
+            return nil
+        })
+        let observer = NotificationCenter.default.addObserver(
+            forName: .windowListDidRefresh, object: monitor, queue: nil
+        ) { _ in
+            if calls.count == 1 { filtered.fulfill() } else { restored.fulfill() }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        XCTAssertEqual(monitor.removeOverlayTwins(from: windows).map(\.id), windows.map(\.id))
+        await fulfillment(of: [filtered], timeout: 1)
+        XCTAssertEqual(monitor.removeOverlayTwins(from: windows).map(\.id), [windows[0].id])
+
+        now.addTimeInterval(3)
+        XCTAssertEqual(monitor.removeOverlayTwins(from: windows).map(\.id), [windows[0].id])
+        await fulfillment(of: [renewalStarted], timeout: 1)
+        XCTAssertEqual(monitor.removeOverlayTwins(from: windows).map(\.id), [windows[0].id])
+        XCTAssertEqual(calls.count, 2)
+        releaseRenewal.signal()
+        await fulfillment(of: [restored], timeout: 1)
+        XCTAssertEqual(monitor.removeOverlayTwins(from: windows).map(\.id), windows.map(\.id))
+    }
+
+    @MainActor
     func testLateOverlayTwinSignatureIsRejected() async throws {
         let providerStarted = expectation(description: "AX provider starts")
         let unexpectedRefresh = expectation(description: "late signature must not refresh")
@@ -166,9 +203,35 @@ final class WindowMonitorIdleTests: XCTestCase {
     }
 
     @MainActor
+    func testDockDefersOnlyUnverifiedGroupsAndKeepsConfirmedStandardWindows() async throws {
+        let refreshed = expectation(description: "initial checks complete")
+        let pid = try finderPID()
+        let overlayGroup = [overlayWindow(id: 881, ownerPID: pid), overlayWindow(id: 882, ownerPID: pid)]
+        let standardGroup = [overlayWindow(id: 883, ownerPID: pid + 1), overlayWindow(id: 884, ownerPID: pid + 1)]
+        let unaffected = overlayWindow(id: 885, ownerPID: pid + 2)
+        let windows = overlayGroup + standardGroup + [unaffected]
+        let monitor = OverlayFixtureMonitor(fixtures: windows, provider: { owner, group in
+            owner == pid ? [group[0].id] : Set(group.map(\.id))
+        })
+        let observer = NotificationCenter.default.addObserver(
+            forName: .windowListDidRefresh, object: monitor, queue: nil
+        ) { _ in refreshed.fulfill() }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        let onScreenIDs = Set(windows.map(\.id))
+
+        let initial = monitor.overlayTwinSnapshot(from: windows, awaitingOnScreenIDs: onScreenIDs)
+        XCTAssertEqual(initial.windows.map(\.id), [unaffected.id])
+        XCTAssertTrue(initial.isResolvingOverlays)
+        await fulfillment(of: [refreshed], timeout: 1)
+
+        let resolved = monitor.overlayTwinSnapshot(from: windows, awaitingOnScreenIDs: onScreenIDs)
+        XCTAssertEqual(resolved.windows.map(\.id), [881, 883, 884, 885])
+        XCTAssertFalse(resolved.isResolvingOverlays)
+    }
+
+    @MainActor
     func testFailedOverlayTwinQueryRetainsWindowsAndDoesNotRetry() async throws {
-        let unexpectedRefresh = expectation(description: "failed query must not refresh")
-        unexpectedRefresh.isInverted = true
+        let completed = expectation(description: "inconclusive initial check settles the Dock list")
         let calls = LockedQueryProbe()
         let pid = try finderPID()
         let windows = [
@@ -184,17 +247,19 @@ final class WindowMonitorIdleTests: XCTestCase {
         )
         let observer = NotificationCenter.default.addObserver(
             forName: .windowListDidRefresh, object: monitor, queue: nil
-        ) { _ in unexpectedRefresh.fulfill() }
+        ) { _ in completed.fulfill() }
         defer { NotificationCenter.default.removeObserver(observer) }
 
-        _ = monitor.removeOverlayTwins(from: windows)
-        try await Task.sleep(nanoseconds: 200_000_000)
+        let onScreenIDs = Set(windows.map(\.id))
+        XCTAssertTrue(monitor.overlayTwinSnapshot(from: windows, awaitingOnScreenIDs: onScreenIDs).isResolvingOverlays)
+        await fulfillment(of: [completed], timeout: 1)
         XCTAssertEqual(calls.count, 1)
         for _ in 0..<10 {
-            XCTAssertEqual(monitor.removeOverlayTwins(from: windows).map(\.id), windows.map(\.id))
+            let snapshot = monitor.overlayTwinSnapshot(from: windows, awaitingOnScreenIDs: onScreenIDs)
+            XCTAssertFalse(snapshot.isResolvingOverlays)
+            XCTAssertEqual(snapshot.windows.map(\.id), windows.map(\.id))
         }
         XCTAssertEqual(calls.count, 1, "失败结果在 TTL 内不能无限重试")
-        await fulfillment(of: [unexpectedRefresh], timeout: 0.2)
     }
 
     @MainActor
@@ -313,6 +378,7 @@ private final class OverlayFixtureMonitor: WindowMonitorService {
 
     init(
         fixtures: [WindowInfo],
+        clock: @escaping () -> Date = { Date() },
         provider: @escaping (pid_t, [WindowInfo]) -> Set<CGWindowID>?
     ) {
         self.fixtures = fixtures
@@ -321,7 +387,7 @@ private final class OverlayFixtureMonitor: WindowMonitorService {
             thumbnailService: RecordingThumbnails(cachedIDs: []),
             overlayTwinAXProvider: provider,
             overlayTwinProcessIdentityProvider: { _ in "fixture-process" },
-            overlayTwinClock: { Date() }
+            overlayTwinClock: clock
         )
     }
 
