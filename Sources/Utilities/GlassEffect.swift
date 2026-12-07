@@ -187,7 +187,8 @@ extension View {
         opacity: Double,
         cornerRadius: CGFloat,
         tintColor: Color? = nil,
-        material: CrystalMaterial = .legacyDefault
+        material: CrystalMaterial = .legacyDefault,
+        showsBoundary: Bool = false
     ) -> some View {
         modifier(
             PanelGlassModifier(
@@ -195,7 +196,8 @@ extension View {
                 opacity: opacity,
                 cornerRadius: cornerRadius,
                 tintColor: tintColor,
-                material: material
+                material: material,
+                showsBoundary: showsBoundary
             )
         )
     }
@@ -272,13 +274,40 @@ struct PanelGlassModifier: ViewModifier {
     let cornerRadius: CGFloat
     let tintColor: Color?
     var material: CrystalMaterial = .legacyDefault
+    var showsBoundary = false
 
     func body(content: Content) -> some View {
+        surface(content)
+            .overlay {
+                if showsBoundary && material.panelMaterial != .clear {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(DesignTokens.Glass.panelBorderOpacity),
+                                      lineWidth: DesignTokens.hairline)
+                        .allowsHitTesting(false)
+                }
+            }
+            .background {
+                if showsBoundary {
+                    FloatingPanelShadow(enabled: material.panelMaterial != .clear)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private func surface(_ content: Content) -> some View {
         if material.panelMaterial == .clear {
             content
         } else if material.glassStyle == .opaque || !isActive {
-            content.background(Color(nsColor: .windowBackgroundColor))
-        } else if #available(macOS 26.0, *), material.glassStyle != .opaque {
+            content.background {
+                if showsBoundary {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Color(nsColor: .windowBackgroundColor))
+                } else {
+                    Color(nsColor: .windowBackgroundColor)
+                }
+            }
+        } else if #available(macOS 26.0, *) {
             NativeCrystalContainer(content: content, density: opacity,
                                    material: material, cornerRadius: cornerRadius)
         } else {
@@ -295,6 +324,33 @@ struct PanelGlassModifier: ViewModifier {
             material: material,
             tintColor: tintColor
         )
+    }
+}
+
+/// WindowServer can draw outside the tightly fitted SwiftUI content bounds.
+private struct FloatingPanelShadow: NSViewRepresentable {
+    let enabled: Bool
+
+    final class ShadowView: NSView {
+        var enabled = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            applyShadow()
+        }
+
+        func applyShadow() {
+            guard let panel = window as? NSPanel, panel.hasShadow != enabled else { return }
+            panel.hasShadow = enabled
+            panel.invalidateShadow()
+        }
+    }
+
+    func makeNSView(context: Context) -> ShadowView { ShadowView() }
+
+    func updateNSView(_ view: ShadowView, context: Context) {
+        view.enabled = enabled
+        view.applyShadow()
     }
 }
 

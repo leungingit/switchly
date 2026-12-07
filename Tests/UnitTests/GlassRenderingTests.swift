@@ -9,7 +9,7 @@ final class GlassRenderingTests: XCTestCase {
     /// A transient Dock view must not be the owner of the settings subscription.
     /// Exercise changes before mounting, while ordered out, and while visible.
     @MainActor
-    func testDockMaterialChangesSurviveHiddenPanelLifecycle() throws {
+    func testDockMaterialChangesSurviveHiddenPanelLifecycle() async throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Requires native glass") }
         let suite = "com.switchly.tests.dock-material-lifecycle"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -26,7 +26,7 @@ final class GlassRenderingTests: XCTestCase {
         settings.crystalMaterial.glassStyle = .transparent
         settings.theme = .light
         try service.saveSettings(settings)
-        spinMainRunLoop(until: { model.settings.crystalMaterial.glassStyle == .transparent })
+        try await waitForUpdate { model.settings.crystalMaterial.glassStyle == .transparent }
         XCTAssertEqual(model.settings.crystalMaterial.glassStyle, .transparent)
         XCTAssertEqual(model.settings.panelGlassDensity, 0)
 
@@ -35,14 +35,17 @@ final class GlassRenderingTests: XCTestCase {
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        panel.hasShadow = false
         panel.contentView = host
         defer { panel.orderOut(nil); panel.contentView = nil }
         func glass(in view: NSView) -> NSGlassEffectView? {
             if let effect = view as? NSGlassEffectView { return effect }
             return view.subviews.compactMap { glass(in: $0) }.first
         }
-        host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(try XCTUnwrap(glass(in: host)).style, .clear)
+        try await waitForUpdate {
+            host.layoutSubtreeIfNeeded()
+            return glass(in: host)?.style == .clear && panel.hasShadow
+        }
         for visible in [false, true, false] {
             if visible { panel.orderFront(nil) } else { panel.orderOut(nil) }
             for style in [GlassStyle.frosted, .transparent] {
@@ -50,14 +53,21 @@ final class GlassRenderingTests: XCTestCase {
                 settings.theme = style == .frosted ? .dark : .light
                 settings.crystalMaterial.sharedDensity = style == .frosted ? 0.6 : 0
                 try service.saveSettings(settings)
-                spinMainRunLoop(until: {
-                    model.settings.theme == settings.theme
+                try await waitForUpdate {
+                    host.layoutSubtreeIfNeeded()
+                    return model.settings.theme == settings.theme
                         && model.settings.panelGlassDensity == settings.panelGlassDensity
-                })
-                host.layoutSubtreeIfNeeded()
-                XCTAssertEqual(model.settings.theme, settings.theme)
-                XCTAssertEqual(model.settings.panelGlassDensity, settings.panelGlassDensity)
-                XCTAssertEqual(try XCTUnwrap(glass(in: host)).style, style == .frosted ? .regular : .clear)
+                        && glass(in: host)?.style == (style == .frosted ? .regular : .clear)
+                }
+            }
+            for material in [CrystalPanelMaterial.clear, .glass] {
+                settings.crystalMaterial.panelMaterial = material
+                try service.saveSettings(settings)
+                try await waitForUpdate {
+                    host.layoutSubtreeIfNeeded()
+                    return model.settings.crystalMaterial.panelMaterial == material
+                        && panel.hasShadow == (material == .glass)
+                }
             }
         }
         // Reading before presentation also handles a notification queued on
@@ -291,58 +301,137 @@ final class GlassRenderingTests: XCTestCase {
                 add(attachment)
                 window.orderOut(nil)
                 window.contentView = nil
+            }
+        }
+    }
 
-                let monitor = RenderingMonitor()
-                let switcher = RenderingSwitcher()
+    /// Composited screen regions include the native shadow outside the panel frame.
+    @MainActor
+    func testFloatingPanelBoundariesOnDesktop() async throws {
+        guard ProcessInfo.processInfo.environment["SWITCHLY_CAPTURE_GLASS"] == "1" else {
+            throw XCTSkip("Opt-in desktop visual review")
+        }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("switchly-panel-boundaries-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let suite = "com.switchly.tests.panel-boundaries"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let service = SettingsService(defaults: defaults)
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let monitor = RenderingMonitor()
+        let switcher = RenderingSwitcher()
+        let previewSize = CGSize(width: 640, height: 400)
+        let defaultsSettings = AppSettings.default
+        let dockSize = DockPanelMetrics.panelSize(
+            spec: defaultsSettings.dockPreviewLayout.spec,
+            count: monitor.windows.count,
+            cardWidth: defaultsSettings.dockPreviewCardWidth,
+            visibleSize: screen.visibleFrame.size
+        )
+        func centeredFrame(_ size: CGSize) -> NSRect {
+            NSRect(x: floor(screen.visibleFrame.midX - size.width / 2),
+                   y: floor(screen.visibleFrame.midY - size.height / 2),
+                   width: size.width, height: size.height)
+        }
+        let padding: CGFloat = 40
+        let backgroundFrame = centeredFrame(previewSize).union(centeredFrame(dockSize))
+            .insetBy(dx: -padding, dy: -padding).integral
+        guard screen.visibleFrame.contains(backgroundFrame) else {
+            throw XCTSkip("Screen too small for the panel and its shadow")
+        }
+        let backdrop = NSWindow(contentRect: backgroundFrame,
+                                styleMask: [.borderless], backing: .buffered, defer: false)
+        backdrop.contentView = NSHostingView(rootView: Color.white)
+        backdrop.level = .floating
+        backdrop.orderFrontRegardless()
+        defer { backdrop.orderOut(nil) }
+
+        let modes: [(String, GlassStyle, CrystalPanelMaterial)] = [
+            ("transparent", .transparent, .glass),
+            ("frosted", .frosted, .glass),
+            ("opaque", .opaque, .glass),
+            ("no-panel", .transparent, .clear)
+        ]
+        for theme in AppTheme.allCases {
+            for (mode, style, material) in modes {
+                var settings = defaultsSettings
+                settings.theme = theme
+                settings.removeGlassOverlays()
+                settings.crystalMaterial.glassStyle = style
+                settings.crystalMaterial.panelMaterial = material
+                try service.saveSettings(settings)
+
                 let preview = PreviewViewModel(windowMonitorService: monitor, windowSwitchService: switcher,
                                                thumbnailService: RenderingThumbnails(), settingsService: service)
-                preview.panelSize = CGSize(width: 640, height: 400)
+                preview.panelSize = previewSize
                 preview.isPanelVisible = true
                 preview.refreshWindows()
                 let dock = DockPreviewViewModel(windowMonitorService: monitor, windowSwitchService: switcher,
                                                 settingsService: service)
-                dock.showPanel(forApp: "Finder", bundleURL: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))
                 dock.windows = monitor.windows
                 dock.appName = "Sample app"
+                dock.panelWidth = dockSize.width
+                dock.panelHeight = dockSize.height
                 dock.isPanelVisible = true
                 let samples: [(String, AnyView, CGSize)] = [
-                    ("preview", AnyView(PreviewView(viewModel: preview, settings: settings)), CGSize(width: 640, height: 400)),
-                    ("dock", AnyView(DockPreviewView(viewModel: dock)), CGSize(width: dock.panelWidth, height: dock.panelHeight))
+                    ("preview", AnyView(PreviewView(viewModel: preview, settings: settings)), previewSize),
+                    ("dock", AnyView(DockPreviewView(viewModel: dock)), dockSize)
                 ]
                 for (name, sample, size) in samples {
-                    let height = size.height
-                    let panel = NSPanel(contentRect: NSRect(x: 180, y: 170, width: size.width, height: height),
-                                        styleMask: [.borderless], backing: .buffered, defer: false)
+                    let frame = centeredFrame(size)
+                    let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                                        backing: .buffered, defer: false)
                     panel.level = .floating
                     panel.hidesOnDeactivate = false
                     panel.isOpaque = false
                     panel.backgroundColor = .clear
-                    panel.appearance = NSAppearance(named: theme == .light ? .aqua : .darkAqua)
-                    panel.contentView = NSHostingView(rootView: sample)
-                    panel.makeKeyAndOrderFront(nil)
-                    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
-                    if name == "dock" { XCTAssertEqual(dock.windows.count, 2) }
+                    panel.hasShadow = false
+                    panel.appearance = theme.colorScheme.flatMap { NSAppearance(named: $0 == .light ? .aqua : .darkAqua) }
+                    let host = NSHostingView(rootView: sample)
+                    if #available(macOS 13.0, *) { host.sizingOptions = [] }
+                    host.wantsLayer = true
+                    host.layer?.cornerRadius = GlassPanelCorner.radius
+                    host.layer?.cornerCurve = .continuous
+                    host.layer?.masksToBounds = true
+                    panel.contentView = host
+                    panel.orderFrontRegardless()
+                    defer { panel.orderOut(nil); panel.contentView = nil }
+
+                    // Give WindowServer time to composite the native shadow.
+                    try await Task.sleep(nanoseconds: 400_000_000)
+                    XCTAssertEqual(panel.hasShadow, material == .glass)
+                    let region = frame.insetBy(dx: -padding, dy: -padding).integral
+                    let rectangle = "\(Int(region.minX)),\(Int(screen.frame.maxY - region.maxY)),\(Int(region.width)),\(Int(region.height))"
+                    let output = directory.appendingPathComponent("\(name)-\(theme.rawValue)-\(mode).png")
                     let capture = Process()
                     capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-                    let filename = "/tmp/switchly-glass-\(name)-\(theme.rawValue)-\(style.rawValue).png"
-                    capture.arguments = ["-x", "-R", "180,\(Int(screen.frame.maxY - 170 - height)),\(Int(size.width)),\(Int(height))", filename]
+                    capture.arguments = ["-x", "-R", rectangle, output.path]
                     try capture.run()
                     capture.waitUntilExit()
                     XCTAssertEqual(capture.terminationStatus, 0)
-                    panel.orderOut(nil)
-                    panel.contentView = nil
+                    let attachment = XCTAttachment(contentsOfFile: output)
+                    attachment.lifetime = .keepAlways
+                    add(attachment)
                 }
             }
         }
     }
 
-    /// The settings notification hops through the main queue; a slow CI
-    /// runner can need more than one fixed short wait to deliver it.
-    private func spinMainRunLoop(timeout: TimeInterval = 2, until done: () -> Bool) {
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        } while !done() && Date() < deadline
+    /// Suspend so main-queue settings delivery and SwiftUI/AppKit updates can run.
+    @MainActor
+    private func waitForUpdate(_ condition: () -> Bool,
+                               file: StaticString = #filePath, line: UInt = #line) async throws {
+        let deadline = ProcessInfo.processInfo.systemUptime + 3
+        while !condition() {
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                XCTFail("Timed out waiting for Dock settings and panel appearance", file: file, line: line)
+                return
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
     }
 }
 

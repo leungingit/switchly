@@ -58,6 +58,6 @@ enum PluginPreviewContract {
     static let toolVersion = "0.1.0"
     static let scenarioSchemaVersion = 1
     /// 共享渲染源码的 revision，由 `renderer-revision.sh --check` 校验；变化即视觉基线失效。
-    static let rendererRevision = "sha256:f4491a250602e1b1870427f77e9a8bc8ca1f489d84d7c18385db6940b5530dee"
+    static let rendererRevision = "sha256:1edac2914783068eca2cc6db734a4652be0c42840ce20e2b0e6ddcf9255c2cb1"
     static let sdkContractHash = "sha256:b748c257e61bf5c5a4439f775720ca215da30bdffd2ac933a579bc3922681c5a"
 }
