@@ -12,7 +12,6 @@ import Combine
 
 class DockPreviewPanel: NSPanel {
     static let shared = DockPreviewPanel(viewModel: DockPreviewViewModel())
-    private static let overlayPresentationWait: DispatchQueue.SchedulerTimeType.Stride = .milliseconds(250)
 
     private var keyDownMonitor: Any?
     private var isDismissing = false
@@ -23,6 +22,7 @@ class DockPreviewPanel: NSPanel {
     private var generation = 0
 
     private let viewModel: DockPreviewViewModel
+    private let overlayPresentationDeadline: () -> AnyPublisher<Void, Never>
     private var panelWidthCancellable: AnyCancellable?
     private var interestCancellable: AnyCancellable?
     private var currentIconFrame: CGRect = .zero
@@ -31,8 +31,11 @@ class DockPreviewPanel: NSPanel {
     private var presentationCancellable: AnyCancellable?
     private var layoutTarget: NSRect?
 
-    init(viewModel: DockPreviewViewModel) {
+    init(viewModel: DockPreviewViewModel, overlayPresentationDeadline: @escaping () -> AnyPublisher<Void, Never> = {
+        Just(()).delay(for: .milliseconds(250), scheduler: DispatchQueue.main).eraseToAnyPublisher()
+    }) {
         self.viewModel = viewModel
+        self.overlayPresentationDeadline = overlayPresentationDeadline
         let contentRect = NSRect(x: 0, y: 0, width: 300, height: 180)
         let styleMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
 
@@ -142,11 +145,10 @@ class DockPreviewPanel: NSPanel {
         viewModel.showPanel(forApp: appName, bundleURL: bundleURL, originalBundleURL: originalBundleURL, target: target)
         guard presentationRevision == revision else { return }
         // 慢查询最多延后首次展示 250 ms。未复核的窗口组由服务暂缓发布。
-        let deadline = Just(()).delay(for: Self.overlayPresentationWait, scheduler: DispatchQueue.main)
         presentationCancellable = viewModel.$isResolvingWindowOverlays
             .filter { !$0 }
             .map { _ in () }
-            .merge(with: deadline)
+            .merge(with: overlayPresentationDeadline())
             .receive(on: DispatchQueue.main)
             .prefix(1)
             .sink { [weak self] in

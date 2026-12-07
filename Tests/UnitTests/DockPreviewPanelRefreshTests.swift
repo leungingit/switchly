@@ -56,7 +56,9 @@ final class DockPreviewPanelRefreshTests: XCTestCase {
         monitor.resolvingOverlays = true
         let model = DockPreviewViewModel(windowMonitorService: monitor, windowSwitchService: PanelNoopSwitcher(),
                                         settingsService: SettingsService(defaults: defaults))
-        let panel = FrameCountingDockPanel(viewModel: model)
+        let panel = FrameCountingDockPanel(viewModel: model, overlayPresentationDeadline: {
+            Empty(completeImmediately: false).eraseToAnyPublisher()
+        })
         defer { panel.hide(); panel.orderOut(nil) }
         let shown = expectation(description: "resolved panel ordered front")
         panel.show(forApp: finder.localizedName ?? "Finder", aboveIconFrame: CGRect(x: 200, y: 40, width: 64, height: 64)) {
