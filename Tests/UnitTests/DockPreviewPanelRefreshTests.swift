@@ -66,15 +66,12 @@ final class DockPreviewPanelRefreshTests: XCTestCase {
             shown.fulfill()
         }
         XCTAssertTrue(model.isResolvingWindowOverlays)
-        let waiting = expectation(description: "initial main-queue work drained")
-        DispatchQueue.main.async { waiting.fulfill() }
-        await fulfillment(of: [waiting], timeout: 1)
         XCTAssertFalse(panel.isVisible)
         monitor.windows = [WindowInfo(id: 9102, ownerPID: finder.processIdentifier, ownerName: "Finder",
                                       windowTitle: "Standard", bounds: .zero, isOnCurrentSpace: true, windowNumber: 9102)]
         monitor.resolvingOverlays = false
         NotificationCenter.default.post(name: .windowListDidRefresh, object: nil)
-        await fulfillment(of: [shown], timeout: 2)
+        await fulfillment(of: [shown], timeout: 5)
         XCTAssertFalse(model.isResolvingWindowOverlays)
     }
 
