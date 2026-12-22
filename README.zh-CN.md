@@ -12,8 +12,8 @@
   <a href="https://github.com/leungingit/switchly/releases/latest"><strong>下载 macOS 版 →</strong></a> ·
   <a href="#开始体验">开始体验</a> ·
   <a href="#从源码构建">从源码构建</a> ·
-  <a href="https://leungingit.github.io/switchly/">官网</a> ·
-  <a href="https://leungingit.github.io/switchly/plugins.html">插件 API</a>
+  <a href="https://switchly.leungs.win/">官网</a> ·
+  <a href="https://switchly.leungs.win/plugins.html">插件 API</a>
 </p>
 <p align="center">
   <a href="https://github.com/leungingit/switchly/releases/latest"><img src="https://img.shields.io/github/v/release/leungingit/switchly?sort=semver" alt="最新发布版本"></a>

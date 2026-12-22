@@ -12,8 +12,8 @@
   <a href="https://github.com/leungingit/switchly/releases/latest"><strong>Download for macOS →</strong></a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#build-from-source">Build from source</a> ·
-  <a href="https://leungingit.github.io/switchly/">Website</a> ·
-  <a href="https://leungingit.github.io/switchly/plugins.html">Plugin API</a>
+  <a href="https://switchly.leungs.win/">Website</a> ·
+  <a href="https://switchly.leungs.win/plugins.html">Plugin API</a>
 </p>
 <p align="center">
   <a href="https://github.com/leungingit/switchly/releases/latest"><img src="https://img.shields.io/github/v/release/leungingit/switchly?sort=semver" alt="Latest release"></a>
