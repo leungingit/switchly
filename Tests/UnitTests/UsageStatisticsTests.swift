@@ -484,6 +484,56 @@ final class UsageStatisticsTests: XCTestCase {
         XCTAssertEqual(StatisticsChartMath.niceStep(0), 1)
     }
 
+    func testAxisReachesTheMaximumSoDifferentCountsStayDifferent() {
+        let size = CGSize(width: 300, height: 150)
+        for maximum in 1...500 {
+            let ticks = StatisticsChartMath.yTicks(maxValue: Double(maximum))
+            XCTAssertGreaterThanOrEqual(ticks.last!, Double(maximum), "max=\(maximum) ticks=\(ticks)")
+        }
+        let ticks = StatisticsChartMath.yTicks(maxValue: 12)
+        XCTAssertEqual(ticks, [0, 5, 10, 15])
+        let bars = StatisticsChartMath.bars(values: [10, 12], size: size,
+                                            axisMax: StatisticsChartMath.axisMaximum(ticks), insets: .standard)
+        XCTAssertGreaterThan(bars[1].height, bars[0].height + 1)
+    }
+
+    func testMinuteAxisUsesWholeMinutesAndLabelsMatchTheirHeight() {
+        let format = StatisticsChartValueFormat.seconds
+        for maximum in stride(from: 1.0, through: 7_200, by: 7) {
+            let ticks = StatisticsChartMath.yTicks(maxValue: maximum, unit: format.tickUnit(maxValue: maximum))
+            let axisMax = StatisticsChartMath.axisMaximum(ticks)
+            let scale = format.unitSuffix(axisMax: axisMax) == "m" ? 60.0 : 1.0
+            for tick in ticks {
+                XCTAssertEqual(Double(format.axisLabel(tick, axisMax: axisMax))! * scale, tick, accuracy: 0.001,
+                               "max=\(maximum) ticks=\(ticks)")
+            }
+        }
+    }
+
+    @MainActor
+    func testStatisticsRollOverAtMidnightWithoutANewEvent() async throws {
+        // Labels use the system time zone, so the calendar must too.
+        let calendar = makeCalendar(TimeZone.current.identifier)
+        var current = date(2026, 12, 21, 23, 59, calendar: calendar)
+        let service = makeService(writer: RecordingStatisticsWriter(), calendar: calendar, now: current)
+        service.record(.quickSwitch, source: .currentAppWindowShortcut, at: current)
+        let suite = "com.switchly.tests.midnight.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = StatisticsViewModel(service: service,
+                                        settingsService: SettingsService(defaults: defaults),
+                                        calendar: calendar, now: { current })
+        await model.awaitReady()
+        XCTAssertEqual(model.todaySummary.keyboardCount, 1)
+        XCTAssertEqual(model.bucketLabels.last, "12-21")
+
+        current = date(2026, 12, 22, 0, 1, calendar: calendar)
+        model.refreshIfNeeded()
+        XCTAssertEqual(model.todaySummary.keyboardCount, 0)
+        XCTAssertEqual(model.allTimeSummary.keyboardCount, 1)
+        XCTAssertEqual(model.bucketLabels.last, "12-22")
+    }
+
     func testReadableTicksDropLabelsThatWouldCollide() {
         // The savings chart's plot is ~18 pt tall: four 9 pt labels cannot
         // fit, so only the ones >= 11 pt apart survive. The axis maximum is

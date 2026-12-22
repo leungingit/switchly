@@ -213,7 +213,7 @@ class StatusBarController: NSObject, NSMenuDelegate {
     
     @objc private func openPreview() {
         AppLogger.info("Status menu selected: Open Preview")
-        PreviewPanel.shared.show()
+        PreviewPanel.shared.show(source: .statusMenu)
     }
 
     @objc private func openDesktopGrid() {
@@ -269,7 +269,7 @@ struct StatusBarPopoverView: View {
             
             Button(action: {
                 AppLogger.info("Status popover selected: Open Preview")
-                PreviewPanel.shared.show()
+                PreviewPanel.shared.show(source: .statusPopover)
             }) {
                 Label(t("Open Preview"), systemImage: "square.on.square")
             }

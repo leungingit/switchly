@@ -66,6 +66,8 @@ final class StatisticsViewModel: ObservableObject {
     private var settings: AppSettings
     private var snapshot: UsageStatisticsSnapshot = .empty
     private var lastRevision = -1
+    /// Start of the day the cached aggregation was computed for.
+    private var aggregatedDay: Date?
     private var needsAggregation = true
     private var timer: AnyCancellable?
     private var cancellables = Set<AnyCancellable>()
@@ -158,8 +160,11 @@ final class StatisticsViewModel: ObservableObject {
     func refreshIfNeeded(force: Bool = false) {
         guard didLoad else { return }
         let revision = service.revision
-        guard force || needsAggregation || revision != lastRevision else { return }
+        // Midnight moves every range even when nothing new was recorded.
+        let today = calendar.startOfDay(for: now())
+        guard force || needsAggregation || revision != lastRevision || today != aggregatedDay else { return }
         lastRevision = revision
+        aggregatedDay = today
         needsAggregation = false
         snapshot = service.snapshot()
         recompute()
