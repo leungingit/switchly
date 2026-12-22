@@ -74,6 +74,9 @@ final class GridHUDViewModel: ObservableObject {
     /// Auto-hide delays. The switch state hides itself when navigation
     /// returns; the warning states need a short dwell so the copy is readable.
     static let warningDwell: TimeInterval = 1.6
+    /// A state that tells the user where to change a setting needs reading time.
+    static let instructionDwell: TimeInterval = 4
+    private static let hotKeyMissing = "hotkey_not_configured"
     /// With a rearranged grid the system slide can run against the finger
     /// direction, so the HUD stays a little after the switch to carry the
     /// "from → to" message instead of the animation.
@@ -81,6 +84,9 @@ final class GridHUDViewModel: ObservableObject {
 
     /// True while a finished switch keeps the HUD up for `customLayoutDwell`.
     private(set) var isLingering = false
+
+    /// The navigation service's reason for the last `.failed` result.
+    private var failureReason: String?
 
     private let accessibilityStatus: () -> Bool
     private var lastSnapshot: DesktopSpaceSnapshot = .empty
@@ -167,6 +173,15 @@ final class GridHUDViewModel: ObservableObject {
         isVisible = true
     }
 
+    /// Reports a click or ⌃N switch that did not land. Those paths show no HUD
+    /// while they run, so this is the only sign the user gets.
+    func showFailure(target: Int, snapshot: DesktopSpaceSnapshot, result: DesktopNavigationResult) {
+        showLocate(snapshot: snapshot)
+        guard currentNumber != nil else { return }
+        targetNumber = target
+        finish(navigation: result)
+    }
+
     /// Called when the navigation service reports back.
     func finish(navigation result: DesktopNavigationResult) {
         switch result {
@@ -188,6 +203,7 @@ final class GridHUDViewModel: ObservableObject {
                 phase = .accessibilityMissing
             } else {
                 AppLogger.warning("Desktop switch failed. reason=\(reason)")
+                failureReason = reason
                 phase = .failed
             }
         }
@@ -197,6 +213,7 @@ final class GridHUDViewModel: ObservableObject {
     var autoDismissDelay: TimeInterval? {
         if isLingering { return Self.customLayoutDwell }
         guard let phase, phase != .switching, phase != .locate else { return nil }
+        if phase == .failed, failureReason == Self.hotKeyMissing { return Self.instructionDwell }
         return Self.warningDwell
     }
 
@@ -267,6 +284,9 @@ final class GridHUDViewModel: ObservableObject {
         case .spacesUnavailable:
             return t("Switchly could not read the system desktops. Nothing was changed.")
         case .failed:
+            if failureReason == Self.hotKeyMissing {
+                return t("Turn on the “Switch to Desktop” shortcuts in System Settings › Keyboard")
+            }
             return t("Use ⌃1–9 or the menu to switch")
         }
     }

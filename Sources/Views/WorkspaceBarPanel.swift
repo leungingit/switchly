@@ -72,7 +72,8 @@ class WorkspaceBarPanel: NSPanel {
     private static let minimumPanelWidth: CGFloat = WorkspaceBarMetrics.minimumPanelWidth
     private static let horizontalScreenMargin: CGFloat = 48
 
-    private let viewModel = WorkspaceBarViewModel()
+    private let viewModel: WorkspaceBarViewModel
+    private let statisticsService: UsageStatisticsServiceProtocol
     private var keyDownMonitor: Any?
     private var itemsCancellable: AnyCancellable?
     private var isSwitching = false
@@ -83,7 +84,12 @@ class WorkspaceBarPanel: NSPanel {
     /// when its generation is still current (see `hide()`).
     private var generation = 0
 
-    private init() {
+    /// `viewModel` defaults to nil because default arguments are nonisolated.
+    init(viewModel: WorkspaceBarViewModel? = nil,
+         statisticsService: UsageStatisticsServiceProtocol = UsageStatisticsService.shared) {
+        let viewModel = viewModel ?? WorkspaceBarViewModel()
+        self.viewModel = viewModel
+        self.statisticsService = statisticsService
         let contentRect = NSRect(x: 0, y: 0, width: Self.minimumPanelWidth, height: Self.panelHeight)
         super.init(
             contentRect: contentRect,
@@ -130,15 +136,22 @@ class WorkspaceBarPanel: NSPanel {
 
     func show(workspaceID: UUID, source: UsageEventSource = .workspaceShortcut) {
         generation += 1
-        // The workspace bar is keyboard-only: there is no pointer entry point
-        // to compare against, which the panel states explicitly.
-        UsageStatisticsService.shared.record(.workspacePresented, source: source, at: Date())
+        // A new presentation also invalidates any dismissal animation and any
+        // switch still running for the previous one.
+        isDismissing = false
+        isSwitching = false
+        statisticsService.record(.workspacePresented, source: source, at: Date())
         viewModel.show(workspaceID: workspaceID)
         positionInCurrentScreen()
         alphaValue = 0
+        takeFocus()
+        Motion.fadePanel(self, to: 1, duration: MotionTokens.panelDuration)
+    }
+
+    /// Separate so tests can present the panel without taking the user's focus.
+    func takeFocus() {
         makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        Motion.fadePanel(self, to: 1, duration: MotionTokens.panelDuration)
     }
 
     func hide() {
@@ -164,14 +177,19 @@ class WorkspaceBarPanel: NSPanel {
         }
     }
 
-    func beginSwitch() {
+    /// Runs the card's action for a click or Return. A window switch can take
+    /// seconds; if the bar was opened again meanwhile, the late result belongs
+    /// to the previous presentation and must not close the new one.
+    func activate(_ item: WorkspaceBarItem) {
+        let activatedGeneration = generation
         isSwitching = true
-    }
-
-
-
-    func endSwitch() {
-        isSwitching = false
+        if item.isWindow { hide() }
+        Task {
+            let shouldClose = await viewModel.activate(item)
+            guard activatedGeneration == generation else { return }
+            isSwitching = false
+            if shouldClose { hide() }
+        }
     }
 
     private func setupKeyHandling() {
@@ -204,19 +222,7 @@ class WorkspaceBarPanel: NSPanel {
             viewModel.switchWorkspace(offset: -1)
             return true
         case 36, 76:
-            Task {
-                self.beginSwitch()
-                if viewModel.selectedItem?.isWindow == true {
-                    self.hide()
-                }
-                let shouldClose = await viewModel.activateSelectedItem()
-                await MainActor.run {
-                    self.endSwitch()
-                    if shouldClose {
-                        self.hide()
-                    }
-                }
-            }
+            if let item = viewModel.selectedItem { activate(item) }
             return true
         default:
             return false
@@ -408,14 +414,6 @@ final class WorkspaceBarViewModel: ObservableObject {
 
         let nextIndex = (currentIndex + offset + items.count) % items.count
         self.selectedItemID = items[nextIndex].id
-    }
-
-    func activateSelectedItem() async -> Bool {
-        guard let item = selectedItem else {
-            return false
-        }
-
-        return await activate(item)
     }
 
     var selectedItem: WorkspaceBarItem? {
@@ -620,19 +618,7 @@ struct WorkspaceBarView: View {
                                     isSelected: viewModel.selectedItemID == item.id,
                                     settings: settings
                                 ) {
-                                    Task {
-                                        WorkspaceBarPanel.shared.beginSwitch()
-                                        if item.isWindow {
-                                            WorkspaceBarPanel.shared.hide()
-                                        }
-                                        let shouldClose = await viewModel.activate(item)
-                                        await MainActor.run {
-                                            WorkspaceBarPanel.shared.endSwitch()
-                                            if shouldClose {
-                                                WorkspaceBarPanel.shared.hide()
-                                            }
-                                        }
-                                    }
+                                    WorkspaceBarPanel.shared.activate(item)
                                 }
                                 .id(item.id)
                                 .staggeredEntrance(index: index, axis: .horizontal)

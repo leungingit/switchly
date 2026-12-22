@@ -129,6 +129,8 @@
 
 /* StatusBar */
 "Open Preview" = "打开预览";
+"Open Workspace" = "打开工作区";
+"No workspaces yet" = "还没有工作区";
 "Preferences..." = "偏好设置...";
 "Workspaces..." = "工作区...";
 "About Switchly" = "关于 Switchly";
@@ -150,6 +152,10 @@
 "Add Apps" = "添加应用";
 "No workspace selected" = "未选择工作区";
 "Create Workspace" = "创建工作区";
+"Shortcut conflicts with Toggle Preview." = "该快捷键已用于打开预览。";
+"Shortcut conflicts with an app shortcut." = "该快捷键已被某个应用使用。";
+"Shortcut conflicts with a workspace." = "该快捷键已被某个工作区使用。";
+"Shortcut conflicts with another workspace." = "该快捷键已被另一个工作区使用。";
 "No apps in this workspace" = "此工作区暂无应用";
 "No windows in this workspace" = "此工作区暂无窗口";
 "Add apps in the Workspaces window." = "在「工作区」窗口中添加应用。";
@@ -368,6 +374,7 @@
 "Create it in Mission Control first" = "请先在调度中心创建该桌面";
 "Grant Accessibility in System Settings to switch desktops" = "请在系统设置中授予辅助功能权限后再切换桌面";
 "Use ⌃1–9 or the menu to switch" = "可用 ⌃1–9 或菜单栏切换";
+"Turn on the “Switch to Desktop” shortcuts in System Settings › Keyboard" = "请在系统设置的键盘中开启“切换到桌面”";
 "Four-finger swipe %@" = "四指向%@滑动";
 "or press ⌃%d" = "或按 ⌃%d";
 "Right" = "右";

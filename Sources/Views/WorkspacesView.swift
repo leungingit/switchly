@@ -133,23 +133,15 @@ final class WorkspacesViewModel: ObservableObject {
     }
 
     func shortcutConflict(for key: String) -> String? {
-        guard !key.isEmpty else {
-            return nil
-        }
-        let normalizedKey = key.lowercased()
+        settings.workspaceShortcutConflict(for: key, workspaceID: selectedWorkspaceID)?
+            .message(language: settings.language)
+    }
 
-        if settings.globalShortcutKey?.lowercased() == normalizedKey {
-            return "Shortcut conflicts with Toggle Preview."
-        }
-        if settings.monitoredApps.contains(where: { $0.shortcutKey?.lowercased() == normalizedKey }) {
-            return "Shortcut conflicts with an app shortcut."
-        }
-        if settings.workspaces.contains(where: { workspace in
-            workspace.id != selectedWorkspaceID && workspace.shortcutKey?.lowercased() == normalizedKey
-        }) {
-            return "Shortcut conflicts with another workspace."
-        }
-        return nil
+    /// Why the selected workspace's stored shortcut currently does nothing.
+    var inactiveShortcutReason: String? {
+        settings.workspaceShortcutConflict(for: selectedWorkspace?.shortcutKey, workspaceID: selectedWorkspaceID,
+                                           enabledAppsOnly: true)?
+            .message(language: settings.language)
     }
 
     /// 工作区管理窗口只编辑分组。保存可能早于主队列上的设置通知到达。
@@ -222,7 +214,15 @@ final class WorkspacesViewModel: ObservableObject {
 }
 
 struct WorkspacesView: View {
-    @StateObject private var viewModel = WorkspacesViewModel()
+    @StateObject private var viewModel: WorkspacesViewModel
+
+    init() {
+        _viewModel = StateObject(wrappedValue: WorkspacesViewModel())
+    }
+
+    init(viewModel: WorkspacesViewModel) {
+        _viewModel = StateObject(wrappedValue: viewModel)
+    }
     @State private var appSearchText = ""
 
     var body: some View {
@@ -346,6 +346,15 @@ struct WorkspacesView: View {
                                 .labelsHidden()
                                 .frame(width: 120)
                             }
+                        }
+
+                        if let reason = viewModel.inactiveShortcutReason {
+                            Label(reason, systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .foregroundColor(.orange)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(.horizontal, 14)
+                                .padding(.bottom, DesignTokens.Spacing.sm)
                         }
 
                         settingRow(t("Missing apps"), systemImage: "app.badge") {

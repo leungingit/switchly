@@ -61,6 +61,7 @@ private final class CountingSpaceService: DesktopSpaceServiceProtocol {
 @MainActor
 private final class RecordingNavigation: DesktopNavigationServiceProtocol {
     var targets: [Int] = []
+    var result: DesktopNavigationResult?
 
     func targetNumber(from current: Int, direction: SwipeDirection) -> Int? {
         GridHUDViewModel.target(from: current, direction: direction)
@@ -68,7 +69,7 @@ private final class RecordingNavigation: DesktopNavigationServiceProtocol {
 
     func navigate(to number: Int, snapshot: DesktopSpaceSnapshot) async -> DesktopNavigationResult {
         targets.append(number)
-        return .switched(number: number, path: .applicationActivation, confirmed: true)
+        return result ?? .switched(number: number, path: .applicationActivation, confirmed: true)
     }
 }
 
@@ -307,5 +308,22 @@ final class DesktopGridCoordinatorTests: XCTestCase {
         coordinator.apply(settings: settings(enabled: true))
         coordinator.apply(settings: settings(enabled: false))
         XCTAssertFalse(interceptor.isIntercepting, "disabling the grid restores the system gestures")
+    }
+
+    func testDirectSwitchReportsOnlyResultsThatDidNotLand() async {
+        let navigation = RecordingNavigation()
+        let spaces = CountingSpaceService(snapshot: snapshot(count: 9, current: 1))
+        let coordinator = makeCoordinator(gestures: RecordingGestureService(), navigation: navigation, spaces: spaces)
+        var reported: [Int] = []
+        coordinator.onDirectSwitchFailed = { target, _, _ in reported.append(target) }
+
+        _ = await coordinator.switchToDesktop(number: 2)
+        XCTAssertEqual(reported, [])
+
+        navigation.result = .failed(reason: "hotkey_not_configured")
+        _ = await coordinator.switchToDesktop(number: 3)
+        navigation.result = .notCreated(number: 4)
+        _ = await coordinator.switchToDesktop(number: 4)
+        XCTAssertEqual(reported, [3, 4])
     }
 }

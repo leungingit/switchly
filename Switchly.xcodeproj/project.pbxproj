@@ -62,6 +62,7 @@
 		14EB24B1E4D976B23E3657BB /* PluginPreviewFrameCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE57EDC38B0A61357D53D867 /* PluginPreviewFrameCodec.swift */; };
 		151067BD1D6A695FE5F669AE /* InstalledAppsServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 508AA5707CAD3B02E30DE6B1 /* InstalledAppsServiceTests.swift */; };
 		15DCBF3610153E1B06159AF9 /* PluginFixtureFileReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6F5C7C95324E78B239798F5 /* PluginFixtureFileReader.swift */; };
+		15ECD335ABCBCE7389E85501 /* WorkspaceEntryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DA8EE7A996BAB7C561BA92 /* WorkspaceEntryTests.swift */; };
 		169EF4B6A9330F452A846081 /* GridBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE446A5A7537D83F48709A99 /* GridBackground.swift */; };
 		16B5864331BE961166B76393 /* WindowCaptureCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A98BCE9526962898B2041E0B /* WindowCaptureCoordinator.swift */; };
 		16B7A90A915E079FFB6803F9 /* ThemeApplier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93597AB6CAEBF3172D5DDF2C /* ThemeApplier.swift */; };
@@ -294,6 +295,7 @@
 		5EB558842D0F26345D4FDBB6 /* PluginTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D56973FF9FEF1A8CF76DE4AC /* PluginTimelineView.swift */; };
 		5EBFE8166F053C491D2C215F /* Scene3DAccessibilityModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0052ED2BCBC4C98A5B6E0EAF /* Scene3DAccessibilityModelTests.swift */; };
 		5F4FD92CD2B23199C0E62094 /* PluginSceneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 307700380D33328454BE59A7 /* PluginSceneView.swift */; };
+		5F6F72FB9F0BCA158E77CF84 /* ShortcutConflict.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F0DCDC58BB5FBF8568841FE /* ShortcutConflict.swift */; };
 		5F7194D878E1A2339A214F0B /* PluginSurfaceSignature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52F604A728BE0979352A3BCC /* PluginSurfaceSignature.swift */; };
 		5F8646499C553D59B1EFAB86 /* PluginPreviewPackageHasher.swift in Sources */ = {isa = PBXBuildFile; fileRef = D167B2F3323C5CDA2AA5BA0D /* PluginPreviewPackageHasher.swift */; };
 		5F8BEF2ABB5C1250D121A238 /* PluginPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58DC54CE89E6F99F1B55D660 /* PluginPanelView.swift */; };
@@ -633,6 +635,7 @@
 		C55AEB7B772F030002AA7883 /* DesktopGridPreferencesSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40491F0FA6B4AAD72F179D8 /* DesktopGridPreferencesSection.swift */; };
 		C65F76D4707C3F13778A0243 /* ThumbnailSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7D19AEE3406C8780D1F1379 /* ThumbnailSize.swift */; };
 		C69464D1B9248F8B3D795FD5 /* NotificationStrategy.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD3290C59EA52BF6CD3E8339 /* NotificationStrategy.swift */; };
+		C705AB6867E25E63128DFA11 /* ShortcutConflict.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F0DCDC58BB5FBF8568841FE /* ShortcutConflict.swift */; };
 		C759FBBA1B4AB27B9D98371F /* PluginStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B41321ECB86F3D553DD38CE /* PluginStorage.swift */; };
 		C769F74CB8029BE0B29501C0 /* WindowCapturePresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940C8C93A143983CFF3F901A /* WindowCapturePresenter.swift */; };
 		C77C4CEC6777BD3B54C87D1A /* PluginLineChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C715451509F36E308C282A /* PluginLineChart.swift */; };
@@ -657,6 +660,7 @@
 		CC764C95FBC1A3E5F0AE9375 /* PluginPreviewState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B6359AF089A8884AD486143 /* PluginPreviewState.swift */; };
 		CD12734B93324C60B8C7FD46 /* FourFingerHoldDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82C04C5E54D65BB6F64C7FB1 /* FourFingerHoldDetector.swift */; };
 		CD1F752E02A47AF79663AA38 /* OnlineWeatherSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68B71EC9FF3C3AA8505D77C7 /* OnlineWeatherSettings.swift */; };
+		CD746D543D5548ECCCDA3407 /* ShortcutConflict.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F0DCDC58BB5FBF8568841FE /* ShortcutConflict.swift */; };
 		CD853405BECB49B40C428F8F /* MediaRemoteStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D4F0B9B265C774B0F9725C5 /* MediaRemoteStateTests.swift */; };
 		CEA2DBB746FC74422F1C89F3 /* StatisticsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7475F57032F8244F1A75EB4A /* StatisticsViewModel.swift */; };
 		CEF449C5116A31F75BAE5AF7 /* PreviewPanelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B8992FFA7FE4BE724335C0B /* PreviewPanelTests.swift */; };
@@ -1000,6 +1004,7 @@
 		7B41321ECB86F3D553DD38CE /* PluginStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginStorage.swift; sourceTree = "<group>"; };
 		7DB20CFF641BFD4F552A0DDB /* SwitchlyPluginPreview.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwitchlyPluginPreview.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7E935A6B48050298F8655458 /* ActivityTrackingMachine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityTrackingMachine.swift; sourceTree = "<group>"; };
+		7F0DCDC58BB5FBF8568841FE /* ShortcutConflict.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutConflict.swift; sourceTree = "<group>"; };
 		8074193F76394A790BB5109A /* OnlineWeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineWeatherService.swift; sourceTree = "<group>"; };
 		80A5E775080EF6B6E142F82F /* GLTFKit2IntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GLTFKit2IntegrationTests.swift; sourceTree = "<group>"; };
 		8181FE821A235E900C14C654 /* WindowSwitchFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSwitchFeedback.swift; sourceTree = "<group>"; };
@@ -1078,6 +1083,7 @@
 		B4EDFA7AE8157FF23B85D400 /* GridPrerequisiteService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridPrerequisiteService.swift; sourceTree = "<group>"; };
 		B571D66F3B2E79C39EC39967 /* CompositeMediaBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompositeMediaBridgeTests.swift; sourceTree = "<group>"; };
 		B58DE5B2614077DF64E4551D /* PluginScene3DAsset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginScene3DAsset.swift; sourceTree = "<group>"; };
+		B7DA8EE7A996BAB7C561BA92 /* WorkspaceEntryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceEntryTests.swift; sourceTree = "<group>"; };
 		B7E5CBBF162D404653D9377D /* PluginPreviewBuiltinWeather.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PluginPreviewBuiltinWeather.json; sourceTree = "<group>"; };
 		B8DFBAE5EB6A2005FABFFFE0 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignTokens.swift; sourceTree = "<group>"; };
 		B920034F216B302396D48104 /* PreferencesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesView.swift; sourceTree = "<group>"; };
@@ -1248,6 +1254,7 @@
 				67F646ECE6435B07943479EC /* MenuBarIcon.swift */,
 				754DE8009E91F21997FC4C47 /* MonitoredApp.swift */,
 				68B71EC9FF3C3AA8505D77C7 /* OnlineWeatherSettings.swift */,
+				7F0DCDC58BB5FBF8568841FE /* ShortcutConflict.swift */,
 				9DA5B788456E697A539CCBB5 /* UsageStatistics.swift */,
 				16828CCD7356764400030E47 /* UsageStatisticsEfficiency.swift */,
 				A2D92057010E61B6C47A70B9 /* WindowCapture.swift */,
@@ -1372,6 +1379,7 @@
 				68F713C8680F2216BAB1D055 /* WindowMonitorIdleTests.swift */,
 				0DE2913E93673B5380A3DB5A /* WindowPluginCardLifecycleTests.swift */,
 				1DD52312002F9FA54F893558 /* WorkspaceBarRefreshTests.swift */,
+				B7DA8EE7A996BAB7C561BA92 /* WorkspaceEntryTests.swift */,
 				BB73E8A8C3255DFB68679B69 /* WorkspacesViewModelTests.swift */,
 			);
 			name = UnitTests;
@@ -2249,6 +2257,7 @@
 				646658886754AAF3635C694D /* SceneEvaluator.swift in Sources */,
 				BD25DEFF6B7689ECCC30AA7B /* SettingsHelpButton.swift in Sources */,
 				B633EC0C38E3C0B9435740B9 /* SettingsService.swift in Sources */,
+				5F6F72FB9F0BCA158E77CF84 /* ShortcutConflict.swift in Sources */,
 				FCD03C4B30A4452869C5AA0A /* ShortcutPrefix.swift in Sources */,
 				91995B78E0F27005AC7EAC8C /* ShortcutService.swift in Sources */,
 				62EE3408EF0FF2F3A9652768 /* SkyLightSpaceBridge.swift in Sources */,
@@ -2508,6 +2517,7 @@
 				9F828F9C5B96E35E83D48D9A /* WindowMonitorIdleTests.swift in Sources */,
 				E23FD03A5DBCB5CD5CC9064F /* WindowPluginCardLifecycleTests.swift in Sources */,
 				56E3A56517915441578539FF /* WorkspaceBarRefreshTests.swift in Sources */,
+				15ECD335ABCBCE7389E85501 /* WorkspaceEntryTests.swift in Sources */,
 				549DCC5C314E323C70534CF8 /* WorkspacesViewModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2694,6 +2704,7 @@
 				A43C2F8C8F09D304B7769665 /* SceneEvaluator.swift in Sources */,
 				594DBE093861DB0FE634EE7F /* SettingsHelpButton.swift in Sources */,
 				434E0D07EFF3081E08EB748F /* SettingsService.swift in Sources */,
+				CD746D543D5548ECCCDA3407 /* ShortcutConflict.swift in Sources */,
 				2D9850B33E9A237EA684E7BA /* ShortcutPrefix.swift in Sources */,
 				351FCA0E93013E9EC34B480A /* ShortcutService.swift in Sources */,
 				BFC47C85C44D4146C0B85308 /* SkyLightSpaceBridge.swift in Sources */,
@@ -2883,6 +2894,7 @@
 				8BDF4519DED290569D7F700E /* SceneEvaluator.swift in Sources */,
 				3EE8B062F4DB0E2AAC54AD62 /* SettingsHelpButton.swift in Sources */,
 				E316D1E2899BD7FE55BC7B0B /* SettingsService.swift in Sources */,
+				C705AB6867E25E63128DFA11 /* ShortcutConflict.swift in Sources */,
 				E820E4D334FB3076B37EEDF8 /* ShortcutPrefix.swift in Sources */,
 				1291838270F438184656C4EF /* ShortcutService.swift in Sources */,
 				4A435B6F17858AEF14DEC84B /* SkyLightSpaceBridge.swift in Sources */,

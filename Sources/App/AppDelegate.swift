@@ -123,6 +123,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 if let error { AppLogger.warning("Mission Control open failed. error=\(error.localizedDescription)") }
             }
         }
+        DesktopGridCoordinator.shared.onDirectSwitchFailed = { target, snapshot, result in
+            GridHUDPanel.shared.presentFailure(target: target, snapshot: snapshot, result: result)
+        }
         DesktopGridCoordinator.shared.onListenerStateChanged = { [weak self] running in
             self?.desktopGridListenerChanged(running)
         }

@@ -1143,7 +1143,7 @@ struct PreferencesView: View {
         Binding(
             get: { viewModel.settings.globalShortcutKey ?? "" },
             set: { newValue in
-                viewModel.updateSettings { $0.globalShortcutKey = newValue.isEmpty ? nil : newValue }
+                viewModel.setGlobalShortcutKey(newValue.isEmpty ? nil : newValue)
             }
         )
     }

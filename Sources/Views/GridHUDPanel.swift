@@ -86,6 +86,17 @@ final class GridHUDPanel: NSPanel {
         scheduleDismiss(after: Self.locateSafetyDismiss)
     }
 
+    /// Shows why a click or ⌃N switch did not land, then hides itself.
+    func presentFailure(target: Int, snapshot: DesktopSpaceSnapshot, result: DesktopNavigationResult) {
+        dismissWorkItem?.cancel()
+        dismissWorkItem = nil
+        viewModel.showFailure(target: target, snapshot: snapshot, result: result)
+        show()
+        if let delay = viewModel.autoDismissDelay {
+            scheduleDismiss(after: delay)
+        }
+    }
+
     /// Hides the locate HUD only; a swipe that took over the HUD is left alone.
     func dismissLocate() {
         guard viewModel.phase == .locate else { return }

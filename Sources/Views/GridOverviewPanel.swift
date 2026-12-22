@@ -63,7 +63,8 @@ final class GridOverviewPanel: NSPanel {
             rootView: GridOverviewView(
                 viewModel: viewModel,
                 thumbnailLoader: Self.loadThumbnail,
-                openSystemSettings: Self.openSystemSettings,
+                openAccessibilitySettings: { AccessibilityService.shared.openAccessibilityPreferences() },
+                openScreenRecordingSettings: Self.openScreenRecordingSettings,
                 openMissionControl: Self.openMissionControl
             )
         )
@@ -311,7 +312,7 @@ final class GridOverviewPanel: NSPanel {
         )
     }
 
-    private static func openSystemSettings() {
+    private static func openScreenRecordingSettings() {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") else {
             return
         }
