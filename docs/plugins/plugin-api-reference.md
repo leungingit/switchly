@@ -893,7 +893,7 @@ manifest 可声明 `renderScope: "window"`，缺省仍为 `"app"`。窗口范围
 
 ## 应用活动与独立插件面板（v2 可选增量）
 
-契约真源为 [活动时间线计划](activity-timeline-plan.md) AT-D08～D17。`apiVersion: 2` 的 manifest 可声明 `surfaces: ["panel"]` 或同时包含 `"dockPreview"`，省略保持原 Dock 行为；`matches: ["*"]` 仍必填。菜单栏「插件面板…」按插件身份打开独立面板，不按前台应用匹配。仅声明 panel 的插件不在 Dock 装载。
+契约真源为 [活动时间线计划](activity-timeline-plan.md) AT-D08～D17。`apiVersion: 2` 的 manifest 可声明 `surfaces: ["panel"]` 或同时包含 `"dockPreview"`，省略保持原 Dock 行为；`matches: ["*"]` 仍必填。菜单栏逐个列出声明了 `panel` 的插件，按插件身份打开独立面板，不按前台应用匹配。仅声明 panel 的插件不在 Dock 装载。
 
 `ctx.surface` 为 `"panel"` 或 `"dockPreview"`；panel 的 `ctx.app`、`ctx.window` 是 `null`，不能冒充某个应用的目标上下文。面板输出 `[{slot:"panel",node:...}]`，`presentationID` 标识一次展示。Dock 槽位行为不变；两个表面共享现有 VM 与可见性租约，插件须按 surface/presentationID 隔离自身展示状态。旧宿主没有 `ctx.surface` 时，新面板插件返回空树。SDK 以 `PluginPanelContext` 和 `definePanelPlugin` 表达新上下文，旧 `PluginContext` 的 app/window 类型保持不变。
 

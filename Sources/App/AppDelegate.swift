@@ -311,10 +311,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
-        NotificationCenter.default.publisher(for: .openPluginPanels)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.pluginPanels?.showLauncher() }
-            .store(in: &cancellables)
         NotificationCenter.default.publisher(for: .openPluginPanel)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] notification in

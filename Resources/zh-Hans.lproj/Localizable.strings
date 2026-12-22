@@ -676,7 +676,7 @@
 "Allow Screen Recording and Accessibility in System Settings." = "请在系统设置中允许屏幕录制和辅助功能。";
 "Screenshot retention" = "截图保留期";
 "Applications allowed in screenshots" = "允许截图的应用";
-"Plugin Panels..." = "插件面板…";
+"Open Panel" = "打开面板";
 "Plugin Panels" = "插件面板";
 "Clear activity..." = "清除活动记录…";
 "Enable application activity?" = "开启应用活动记录？";
@@ -691,7 +691,6 @@
 "Activity data could not be saved. Check available disk space and try again." = "无法保存活动数据。请检查可用磁盘空间后重试。";
 "Enable this plugin in Preferences to open its panel." = "请在偏好设置中启用此插件后打开面板。";
 "The plugin panel could not be loaded. Try reopening it." = "无法载入插件面板，请重新打开。";
-"No panel plugins are installed." = "尚未安装支持独立面板的插件。";
 
 "Start date" = "开始日期";
 "End date (exclusive)" = "结束日期（不含当天）";

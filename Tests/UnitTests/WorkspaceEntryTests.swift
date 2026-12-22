@@ -157,6 +157,26 @@ final class WorkspaceEntryTests: XCTestCase {
         XCTAssertFalse(result.workspaces.items[0].isEnabled)
     }
 
+    func testMenuListsEachPanelOnceBeforeAbout() throws {
+        var settings = AppSettings.default
+        settings.language = .english
+        let target = StatusBarController.self as AnyObject
+        let menu = StatusBarController.makeMenu(settings: settings, target: target)
+        let plain = menu.items.map(\.title)
+        XCTAssertFalse(plain.contains { $0.hasPrefix("Plugin Panels") })
+
+        for _ in 0..<2 {
+            StatusBarController.updatePanelItems([(id: "b", title: "Timeline"), (id: "a", title: "Notes")], in: menu, target: target)
+        }
+        let about = try XCTUnwrap(menu.items.firstIndex { $0.title == "About Switchly" })
+        XCTAssertEqual(menu.items[(about - 2)..<about].map(\.title), ["Notes", "Timeline"])
+        XCTAssertEqual(menu.items[(about - 2)..<about].compactMap { $0.representedObject as? String }, ["a", "b"])
+        XCTAssertTrue(menu.items[(about - 2)..<about].allSatisfy { $0.isEnabled && $0.target === target })
+
+        StatusBarController.updatePanelItems([], in: menu, target: target)
+        XCTAssertEqual(menu.items.map(\.title), plain)
+    }
+
     // MARK: Late switch results
 
     func testLateSwitchDoesNotCloseAReopenedBar() async throws {

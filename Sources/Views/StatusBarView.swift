@@ -98,9 +98,6 @@ class StatusBarController: NSObject, NSMenuDelegate {
         statisticsItem.target = target
         menu.addItem(statisticsItem)
         
-        let panels = NSMenuItem(title: settings.language.localizedString("Plugin Panels..."), action: #selector(openPluginPanels), keyEquivalent: "")
-        panels.target = target; menu.addItem(panels)
-
         let aboutItem = NSMenuItem(title: settings.language.localizedString("About Switchly"), action: #selector(openAboutWindow), keyEquivalent: "")
         aboutItem.target = target
         menu.addItem(aboutItem)
@@ -146,22 +143,25 @@ class StatusBarController: NSObject, NSMenuDelegate {
                 PluginHost.shared.installedPlugins().filter { $0.package.manifest.supportsPanel }
             }.value
             guard let self, let menu, !Task.isCancelled else { return }
-            for item in menu.items where item.action == #selector(openPluginPanel(_:)) {
-                menu.removeItem(item)
-            }
             let language = SettingsService.shared.loadSettings().language
-            let panels = installed.sorted {
-                $0.package.manifest.displayName(preferredLanguages: [language.rawValue])
-                    .localizedStandardCompare($1.package.manifest.displayName(preferredLanguages: [language.rawValue])) == .orderedAscending
-            }
-            guard let launcher = menu.items.firstIndex(where: { $0.action == #selector(StatusBarController.openPluginPanels) }) else { return }
-            for (offset, plugin) in panels.enumerated() {
-                let item = NSMenuItem(title: plugin.package.manifest.displayName(preferredLanguages: [language.rawValue]),
-                                      action: #selector(openPluginPanel(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = plugin.id
-                menu.insertItem(item, at: launcher + offset)
-            }
+            Self.updatePanelItems(installed.map {
+                (id: $0.id, title: $0.package.manifest.displayName(preferredLanguages: [language.rawValue]))
+            }, in: menu, target: self)
+        }
+    }
+
+    /// One entry per installed panel, listed just before About.
+    static func updatePanelItems(_ panels: [(id: String, title: String)], in menu: NSMenu, target: AnyObject) {
+        for item in menu.items where item.action == #selector(openPluginPanel(_:)) {
+            menu.removeItem(item)
+        }
+        guard let about = menu.items.firstIndex(where: { $0.action == #selector(openAboutWindow) }) else { return }
+        let sorted = panels.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        for (offset, panel) in sorted.enumerated() {
+            let item = NSMenuItem(title: panel.title, action: #selector(openPluginPanel(_:)), keyEquivalent: "")
+            item.target = target
+            item.representedObject = panel.id
+            menu.insertItem(item, at: about + offset)
         }
     }
     
@@ -278,8 +278,6 @@ class StatusBarController: NSObject, NSMenuDelegate {
         NotificationCenter.default.post(name: .openStatistics, object: nil)
     }
     
-    @objc private func openPluginPanels() { NotificationCenter.default.post(name: .openPluginPanels, object: nil) }
-
     @objc private func openPluginPanel(_ sender: NSMenuItem) {
         guard let pluginID = sender.representedObject as? String else { return }
         NotificationCenter.default.post(name: .openPluginPanel, object: pluginID, userInfo: ["title": sender.title])
@@ -362,7 +360,6 @@ struct StatusBarView: View {
 extension Notification.Name {
     static let openPreferences = Notification.Name("com.switchly.openPreferences")
     static let openWorkspaces = Notification.Name("com.switchly.openWorkspaces")
-    static let openPluginPanels = Notification.Name("com.switchly.openPluginPanels")
     static let openPluginPanel = Notification.Name("com.switchly.openPluginPanel")
     static let openStatistics = Notification.Name("com.switchly.openStatistics")
 }

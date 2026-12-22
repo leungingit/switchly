@@ -676,7 +676,7 @@
 "Allow Screen Recording and Accessibility in System Settings." = "Allow Screen Recording and Accessibility in System Settings.";
 "Screenshot retention" = "Screenshot retention";
 "Applications allowed in screenshots" = "Applications allowed in screenshots";
-"Plugin Panels..." = "Plugin Panels...";
+"Open Panel" = "Open Panel";
 "Plugin Panels" = "Plugin Panels";
 "Clear activity..." = "Clear activity...";
 "Enable application activity?" = "Enable application activity?";
@@ -691,7 +691,6 @@
 "Activity data could not be saved. Check available disk space and try again." = "Activity data could not be saved. Check available disk space and try again.";
 "Enable this plugin in Preferences to open its panel." = "Enable this plugin in Preferences to open its panel.";
 "The plugin panel could not be loaded. Try reopening it." = "The plugin panel could not be loaded. Try reopening it.";
-"No panel plugins are installed." = "No panel plugins are installed.";
 
 "Start date" = "Start date";
 "End date (exclusive)" = "End date (exclusive)";

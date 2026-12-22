@@ -18,6 +18,7 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - 桌面网格关闭时，菜单项正确显示为不可用。缺少辅助功能权限时，按钮打开对应的设置页。点击格子或按 ⌃1–9 切换失败时显示原因。
 - 修复 Dock 预览在侧边 Dock、大卡片或较小的副屏上超出屏幕、遮住 Dock 的问题。侧边 Dock 的预览现在跟随鼠标所在图标。
 - 修复多屏时切换桌面途中移动鼠标导致的到达误判。没有真正到达目标桌面时，桌面网格会提示切换失败，不再当作成功。
+- 菜单栏移除重复的“插件面板…”，各插件面板仍直接列在菜单中。活动记录设置里的按钮改为直接打开对应面板。
 - 修复活动时间线等插件面板的标题栏与圆角内容之间露出缝隙、标题重复显示的问题。
 - 修复飞书等应用的透明覆盖窗在首次打开或后台复核期间短暂进入 Dock 预览、造成双卡片闪现和周期性滑动的问题。
 - 主预览和 Dock 预览添加随主题变化的细轮廓与原生窗口阴影，改善浅色背景上的边界辨识。无面板布局移除轮廓和阴影。 / Preview and Dock Preview now use a theme-aware outline and native window shadow for separation on light backgrounds. The no-panel layout omits both.

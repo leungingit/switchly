@@ -6,6 +6,8 @@ struct ActivityTrackingPreferencesSection: View {
     @Binding var settings: ActivityTrackingSettings
     let language: AppLanguage
     let tracking: ActivityTrackingService?
+    /// Opens the panel of the plugin whose card hosts this section.
+    var openPanel: (() -> Void)?
     @State private var consent = ActivityConsentState()
     @State private var working = false
     @State private var error = false
@@ -41,7 +43,7 @@ struct ActivityTrackingPreferencesSection: View {
                 appList(title: "Applications allowed in screenshots", values: $settings.screenshotBundleIDs)
             }
             HStack {
-                Button(t("Plugin Panels...")) { NotificationCenter.default.post(name: .openPluginPanels, object: nil) }
+                if let openPanel { Button(t("Open Panel"), action: openPanel) }
                 Spacer()
                 Button(t("Clear activity...")) { consent.present(.clear) }.disabled(working || tracking == nil)
             }

@@ -182,7 +182,7 @@ private struct ProbeSettings: View {
     }
     var body: some View {
         ScrollView {
-            ActivityTrackingPreferencesSection(settings: $settings, language: language, tracking: nil)
+            ActivityTrackingPreferencesSection(settings: $settings, language: language, tracking: nil, openPanel: {})
                 .padding(DesignTokens.Spacing.xl)
         }
     }

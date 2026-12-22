@@ -8,17 +8,10 @@ final class PluginPanelCoordinator: NSObject, NSWindowDelegate {
     private let activityImages: PluginActivityImageResolving?
     private var windows: [String: NSWindow] = [:]
     private var models: [String: PluginPanelModel] = [:]
-    private var launcher: NSWindow?
 
     init(host: PluginHosting, activityImages: PluginActivityImageResolving?, settings: @escaping () -> AppSettings = { SettingsService.shared.loadSettings() }) {
         self.settings = settings
         self.host = host; self.activityImages = activityImages
-    }
-    func showLauncher() {
-        if let launcher { launcher.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
-        let window = makeWindow(title: settings().language.localizedString("Plugin Panels"))
-        window.contentView = NSHostingView(rootView: PluginPanelLauncherView(host: host) { [weak self] id, title in self?.show(pluginID: id, title: title) })
-        launcher = window; window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
     func show(pluginID: String, title: String) {
         if let window = windows[pluginID] { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
@@ -51,12 +44,11 @@ final class PluginPanelCoordinator: NSObject, NSWindowDelegate {
     }
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
-        if window === launcher { launcher = nil }
         for id in Array(windows.keys) where windows[id] === window { models.removeValue(forKey: id)?.stop(); windows.removeValue(forKey: id) }
     }
     func closeAll() {
         models.values.forEach { $0.stop() }
         for window in Array(windows.values) { window.close() }
-        windows.removeAll(); models.removeAll(); launcher?.close(); launcher = nil
+        windows.removeAll(); models.removeAll();
     }
 }
