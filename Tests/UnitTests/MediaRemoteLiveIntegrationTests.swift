@@ -48,7 +48,9 @@ final class MediaRemoteLiveIntegrationTests: XCTestCase {
         try settingsService.saveSettings(settings)
         let overlay = DockPluginOverlayModel(host: host)
         let model = DockPreviewViewModel(settingsService: settingsService, pluginOverlay: overlay)
-        let panel = DockPreviewPanel(viewModel: model)
+        let statistics = UsageStatisticsService(writer: RecordingStatisticsWriter())
+        defer { statistics.flushSync(timeout: 1) }
+        let panel = DockPreviewPanel(viewModel: model, statisticsService: statistics)
         let screen = try XCTUnwrap(NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main)
         let performance = environment["SWITCHLY_MEDIAREMOTE_LIVE_PERFORMANCE"] == "1"
         let probe = LivePanelPerformance(directory: directory)

@@ -11,7 +11,8 @@ import AppKit
 import Combine
 
 class DockPreviewPanel: NSPanel {
-    static let shared = DockPreviewPanel(viewModel: DockPreviewViewModel())
+    static let shared = DockPreviewPanel(viewModel: DockPreviewViewModel(),
+                                         statisticsService: UsageStatisticsService.shared)
 
     private var keyDownMonitor: Any?
     private var isDismissing = false
@@ -22,6 +23,7 @@ class DockPreviewPanel: NSPanel {
     private var generation = 0
 
     private let viewModel: DockPreviewViewModel
+    private let statisticsService: UsageStatisticsServiceProtocol
     private let overlayPresentationDeadline: () -> AnyPublisher<Void, Never>
     private var panelWidthCancellable: AnyCancellable?
     private var interestCancellable: AnyCancellable?
@@ -31,10 +33,13 @@ class DockPreviewPanel: NSPanel {
     private var presentationCancellable: AnyCancellable?
     private var layoutTarget: NSRect?
 
-    init(viewModel: DockPreviewViewModel, overlayPresentationDeadline: @escaping () -> AnyPublisher<Void, Never> = {
-        Just(()).delay(for: .milliseconds(250), scheduler: DispatchQueue.main).eraseToAnyPublisher()
-    }) {
+    init(viewModel: DockPreviewViewModel,
+         statisticsService: UsageStatisticsServiceProtocol,
+         overlayPresentationDeadline: @escaping () -> AnyPublisher<Void, Never> = {
+             Just(()).delay(for: .milliseconds(250), scheduler: DispatchQueue.main).eraseToAnyPublisher()
+         }) {
         self.viewModel = viewModel
+        self.statisticsService = statisticsService
         self.overlayPresentationDeadline = overlayPresentationDeadline
         let contentRect = NSRect(x: 0, y: 0, width: 300, height: 180)
         let styleMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
@@ -168,7 +173,7 @@ class DockPreviewPanel: NSPanel {
             Motion.fadePanel(self, to: 1, duration: MotionTokens.morphDuration)
         } else {
             // First show: grow out of the Dock icon and count the presentation once.
-            UsageStatisticsService.shared.record(.previewPresented, source: .dockHover, at: Date())
+            statisticsService.record(.previewPresented, source: .dockHover, at: Date())
             let finalFrame = frameForCurrentContent()
             var startFrame = finalFrame
             startFrame.origin.y -= MotionTokens.dockLift
@@ -291,7 +296,7 @@ class DockPreviewPanel: NSPanel {
     /// confirmed switch so it reaches the flows and the counts.
     func switchToWindowAndHide(_ window: WindowInfo) {
         isSwitching = true
-        UsageStatisticsService.shared.record(.previewSwitchCommitted, source: .dockHover, at: Date())
+        statisticsService.record(.previewSwitchCommitted, source: .dockHover, at: Date())
         viewModel.selectedWindow = window
         hide()
         Task { [weak self] in

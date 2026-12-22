@@ -47,6 +47,13 @@ private final class FrameCountingDockPanel: DockPreviewPanel {
 
 final class DockPreviewPanelRefreshTests: XCTestCase {
     @MainActor
+    private func makeStatisticsService() -> UsageStatisticsService {
+        let service = UsageStatisticsService(writer: RecordingStatisticsWriter())
+        addTeardownBlock { await service.flush() }
+        return service
+    }
+
+    @MainActor
     func testColdDockPresentationUsesResolvedOverlaySnapshot() async throws {
         let finder = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first)
         let suite = "com.switchly.tests.dock-overlay-initial.\(UUID().uuidString)"
@@ -56,7 +63,25 @@ final class DockPreviewPanelRefreshTests: XCTestCase {
         monitor.resolvingOverlays = true
         let model = DockPreviewViewModel(windowMonitorService: monitor, windowSwitchService: PanelNoopSwitcher(),
                                         settingsService: SettingsService(defaults: defaults))
-        let panel = FrameCountingDockPanel(viewModel: model, overlayPresentationDeadline: {
+        // 用同一个临时根目录模拟正式历史和测试宿主。正式位置的 7 次必须原样保留。
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: base) }
+        let support = base.appendingPathComponent("Application Support", isDirectory: true)
+        let temporary = base.appendingPathComponent("Temporary", isDirectory: true)
+        let sentinel = UsageStatisticsAtomicWriter(fileURL: support.appendingPathComponent("Switchly/usage-statistics.json"))
+        try sentinel.write(UsageStatisticsFile(days: ["2026-09-29": ["previewPresented:dockHover": 7]]))
+        let original = try Data(contentsOf: sentinel.fileURL)
+        let directory = UsageStatisticsAtomicWriter.storageDirectory(applicationSupport: support, temporary: temporary)
+        XCTAssertEqual(directory.deletingLastPathComponent(), temporary)
+        let storage = UsageStatisticsAtomicWriter(fileURL: directory.appendingPathComponent("usage-statistics.json"))
+        let writer = RecordingStatisticsWriter()
+        writer.storage = storage
+        let automaticWrite = expectation(description: "独立服务完成首次合并写入")
+        writer.afterFirstWrite = { automaticWrite.fulfill() }
+        let statistics = UsageStatisticsService(writer: writer, coalescingDelay: 0.02)
+        addTeardownBlock { await statistics.flush() }
+        let sharedRevision = UsageStatisticsService.shared.revision
+        let panel = FrameCountingDockPanel(viewModel: model, statisticsService: statistics, overlayPresentationDeadline: {
             Empty(completeImmediately: false).eraseToAnyPublisher()
         })
         defer { panel.hide(); panel.orderOut(nil) }
@@ -67,12 +92,28 @@ final class DockPreviewPanelRefreshTests: XCTestCase {
         }
         XCTAssertTrue(model.isResolvingWindowOverlays)
         XCTAssertFalse(panel.isVisible)
+        XCTAssertEqual(statistics.snapshot(), .empty)
         monitor.windows = [WindowInfo(id: 9102, ownerPID: finder.processIdentifier, ownerName: "Finder",
                                       windowTitle: "Standard", bounds: .zero, isOnCurrentSpace: true, windowNumber: 9102)]
         monitor.resolvingOverlays = false
         NotificationCenter.default.post(name: .windowListDidRefresh, object: nil)
         await fulfillment(of: [shown], timeout: 5)
         XCTAssertFalse(model.isResolvingWindowOverlays)
+        let shownTotals = statistics.snapshot().totals()
+        XCTAssertEqual(shownTotals.count(kind: .previewPresented, source: .dockHover), 1)
+        XCTAssertEqual(shownTotals.count(kind: .previewSwitchCommitted), 0)
+        await fulfillment(of: [automaticWrite], timeout: 2)
+        XCTAssertEqual(try storage.load()?.days, statistics.snapshot().days)
+        XCTAssertEqual(try Data(contentsOf: sentinel.fileURL), original)
+
+        panel.switchToWindowAndHide(try XCTUnwrap(model.windows.first))
+        statistics.flushSync(timeout: 1)
+        let saved = try XCTUnwrap(storage.load())
+        let totals = UsageStatisticsSnapshot(days: saved.days).totals()
+        XCTAssertEqual(totals.count(kind: .previewPresented, source: .dockHover), 1)
+        XCTAssertEqual(totals.count(kind: .previewSwitchCommitted, source: .dockHover), 1)
+        XCTAssertEqual(try Data(contentsOf: sentinel.fileURL), original)
+        XCTAssertEqual(UsageStatisticsService.shared.revision, sharedRevision)
     }
 
     @MainActor
@@ -87,7 +128,7 @@ final class DockPreviewPanelRefreshTests: XCTestCase {
         let monitor = PanelRefreshMonitor()
         let model = DockPreviewViewModel(windowMonitorService: monitor, windowSwitchService: PanelNoopSwitcher(),
             settingsService: SettingsService(defaults: defaults))
-        let panel = FrameCountingDockPanel(viewModel: model)
+        let panel = FrameCountingDockPanel(viewModel: model, statisticsService: makeStatisticsService())
         defer { panel.orderOut(nil); model.hidePanel() }
         let original = CGRect(x: screen.visibleFrame.midX - 32, y: screen.visibleFrame.minY, width: 64, height: 64)
         let shown = expectation(description: "panel shown")
@@ -112,7 +153,8 @@ final class DockPreviewPanelRefreshTests: XCTestCase {
         monitor.resolvingOverlays = true
         let model = DockPreviewViewModel(windowMonitorService: monitor,
             windowSwitchService: PanelNoopSwitcher(), settingsService: SettingsService(defaults: defaults))
-        let panel = FrameCountingDockPanel(viewModel: model)
+        let statistics = makeStatisticsService()
+        let panel = FrameCountingDockPanel(viewModel: model, statisticsService: statistics)
         defer { panel.orderOut(nil) }
         let shown = expectation(description: "cancelled presentation stays hidden")
         shown.isInverted = true
@@ -125,6 +167,7 @@ final class DockPreviewPanelRefreshTests: XCTestCase {
         await fulfillment(of: [shown], timeout: 0.4)
         XCTAssertFalse(panel.isVisible, "离开 Dock 后，迟到的展示任务不能把面板重新显示")
         XCTAssertFalse(model.isPanelVisible)
+        XCTAssertEqual(statistics.snapshot(), .empty, "取消待展示的面板不应计入 Dock 预览")
     }
 
     @MainActor
@@ -146,7 +189,7 @@ final class DockPreviewPanelRefreshTests: XCTestCase {
                                       windowTitle: "Docs", bounds: .zero, isOnCurrentSpace: true, windowNumber: 9101)]
         let model = DockPreviewViewModel(windowMonitorService: monitor, windowSwitchService: PanelNoopSwitcher(),
                                          settingsService: SettingsService(defaults: defaults))
-        let panel = FrameCountingDockPanel(viewModel: model)
+        let panel = FrameCountingDockPanel(viewModel: model, statisticsService: makeStatisticsService())
         defer { panel.orderOut(nil) }
 
         let iconFrame = NSRect(x: 200, y: 40, width: 64, height: 64)

@@ -9,6 +9,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- 修复工作区编辑或修改统计效率基准可能覆盖最近的偏好设置、恢复已关闭的记录开关或导致浮窗玻璃与设置不一致的问题。
+- 修复启动时重复加载、漏存使用次数以及清除后旧计数重新出现的问题。首次读取失败时保留原文件，恢复后再合并新增计数。
+- 隔离单元测试宿主和 Dock 面板测试的使用统计，避免测试写入个人使用次数文件。
 - 修复飞书等应用的透明覆盖窗在首次打开或后台复核期间短暂进入 Dock 预览、造成双卡片闪现和周期性滑动的问题。
 - 主预览和 Dock 预览添加随主题变化的细轮廓与原生窗口阴影，改善浅色背景上的边界辨识。无面板布局移除轮廓和阴影。 / Preview and Dock Preview now use a theme-aware outline and native window shadow for separation on light backgrounds. The no-panel layout omits both.
 

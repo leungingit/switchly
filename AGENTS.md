@@ -104,7 +104,7 @@ make run           # 构建并退出旧实例后启动 Debug app，会中断当�
 - `mise.toml` 是上述命令与官网 Pages 任务的统一入口（`mise tasks` 查看，`mise run app:build`、`test:test-unit`、`pages:serve` 等）；复杂逻辑留在 Makefile 或 `Scripts/`（如 `Scripts/pages.sh`），mise 内不写大段 shell。
 - Debug 产物为 `DerivedData/Build/Products/Debug/Switchly.app`；`make build-release` 不会自动更新 `build/`，分发副本由 `make dist` 或 `build.sh` 生成。
 - Swift 代码修改后运行 `make build` 与 `make test-unit`，并补充与风险相称的回归测试；优先覆盖窗口归属、设置旧数据解码、取消、缓存失效和错误分支，不写只复述实现的测试。
-- 单测宿主检测到已加载的 `XCTestCase` 时跳过 AppDelegate 的真实服务启动；测试自行注入 fake 和可丢弃存储，不启动活动采集或系统权限请求。UI 测试启动的独立正式应用不属于这个单测宿主。
+- 单测宿主检测到已加载的 `XCTestCase` 时跳过 AppDelegate 的真实服务启动，默认使用次数文件也隔离到本次宿主专用的临时目录。测试仍需自行注入 fake 和可丢弃存储，直接创建 Dock 面板时显式传入独立统计服务，不启动活动采集或系统权限请求。UI 测试启动的独立正式应用不属于这个单测宿主。
 - `SwitchlyActivityProbe` 仅用合成区间/图片复用正式独立插件面板与活动设置视图，支持隐藏原生渲染；不启动真实活动采集，不修改偏好/权限。命令与边界见 `Tools/ActivityTrackingProbe/README.md`；真实锁屏/睡眠、跨应用采样和录屏撤权另行验收。
 - `Tools/ActivityTrackingAcceptance` 提供独立 A／B 测试应用，自动请求有上限的真实前台区间并记录自身状态，用于配合正式 App 验证撤权／恢复与真实 600 秒冷却；自身不采集、不截图、不修改设置或系统权限。工具状态必须与正式存储、权限和固定进程交叉核对，不代替系统证据；生成物放系统临时目录，验收后恢复设置并清理。命令见该目录 README。
 - `SwitchlyCaptureProbe` 是仅操作自身 A/B/C 样例窗口的原生截图验收目标，复用正式卡片与截图界面，不代替真实 Dock、跨应用权限或多屏验收；命令与边界见 `Tools/WindowCaptureProbe/README.md`。Preview / Worker 的 capture 继续纯模拟。
