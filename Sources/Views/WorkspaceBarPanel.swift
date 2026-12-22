@@ -84,12 +84,12 @@ class WorkspaceBarPanel: NSPanel {
     /// when its generation is still current (see `hide()`).
     private var generation = 0
 
-    /// `viewModel` defaults to nil because default arguments are nonisolated.
+    /// Both default to nil because default arguments are nonisolated.
     init(viewModel: WorkspaceBarViewModel? = nil,
-         statisticsService: UsageStatisticsServiceProtocol = UsageStatisticsService.shared) {
+         statisticsService: UsageStatisticsServiceProtocol? = nil) {
         let viewModel = viewModel ?? WorkspaceBarViewModel()
         self.viewModel = viewModel
-        self.statisticsService = statisticsService
+        self.statisticsService = statisticsService ?? UsageStatisticsService.shared
         let contentRect = NSRect(x: 0, y: 0, width: Self.minimumPanelWidth, height: Self.panelHeight)
         super.init(
             contentRect: contentRect,
