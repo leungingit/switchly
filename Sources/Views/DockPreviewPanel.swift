@@ -147,6 +147,7 @@ class DockPreviewPanel: NSPanel {
         let revision = presentationRevision
         isPresentationScheduled = true
         presentationCancellable?.cancel()
+        updateSizingArea()
         viewModel.showPanel(forApp: appName, bundleURL: bundleURL, originalBundleURL: originalBundleURL, target: target)
         guard presentationRevision == revision else { return }
         // 慢查询最多延后首次展示 250 ms。未复核的窗口组由服务暂缓发布。
@@ -198,68 +199,45 @@ class DockPreviewPanel: NSPanel {
 
     /// Dock 放大只改变锚点，不重新枚举窗口或重新挂载插件。
     func updateAnchorFrame(_ frame: CGRect) {
-        guard !DockPanelMetrics.sameAnchor(frame, currentIconFrame) else { return }
+        let edge = DockEdge(orientation: UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation"))
+        guard !DockPanelMetrics.sameAnchor(frame, currentIconFrame, edge: edge) else { return }
         currentIconFrame = frame
+        updateSizingArea()
         guard isVisible, !isDismissing, !isPresentationScheduled else { return }
         moveToContentFrame()
     }
 
-    /// The frame the panel needs for its current content, positioned above
+    /// The frame the panel needs for its current content, positioned beside
     /// the hovered Dock icon. Single source of truth for both the instant
     /// resize path and the animated slide between icons.
     ///
-    /// AX icon positions may use a different coordinate origin than NSEvent
-    /// (it varies across macOS versions and Dock magnification states), so we
-    /// only trust the x coordinate for horizontal alignment. The vertical
-    /// position is derived from the screen geometry (Dock edge + gap).
+    /// Only the icon's position along the Dock and its size are used; the
+    /// distance from the screen edge comes from the screen geometry.
     private func frameForCurrentContent(size: CGSize? = nil) -> NSRect {
-        let panelWidth = size?.width ?? viewModel.panelWidth
-        let panelHeight = size?.height ?? viewModel.panelHeight
-        let gap: CGFloat = 8 // Space between the Dock and the panel.
+        let size = size ?? CGSize(width: viewModel.panelWidth, height: viewModel.panelHeight)
+        guard let geometry = Self.currentScreenGeometry() else { return NSRect(origin: .zero, size: size) }
+        return DockPanelMetrics.panelFrame(size: size, iconFrame: currentIconFrame, on: geometry)
+    }
 
-        // Use the icon's x center for horizontal alignment.
-        let iconCenterX = currentIconFrame.midX
-        let originX = iconCenterX - panelWidth / 2
-
-        // Find the screen containing the mouse cursor.
+    /// The Dock is on the screen under the pointer while its icons are hovered.
+    private static func currentScreenGeometry() -> DockScreenGeometry? {
         let mouseLocation = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) }) ?? NSScreen.main
-        guard let screen else {
-            return NSRect(
-                x: max(0, (NSScreen.main?.frame.midX ?? 400) - panelWidth / 2),
-                y: max(0, (NSScreen.main?.frame.midY ?? 300) - panelHeight / 2),
-                width: panelWidth,
-                height: panelHeight
-            )
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) }) ?? NSScreen.main else {
+            return nil
         }
+        let defaults = UserDefaults(suiteName: "com.apple.dock")
+        return DockScreenGeometry(frame: screen.frame,
+                                  visibleFrame: screen.visibleFrame,
+                                  primaryHeight: CGDisplayBounds(CGMainDisplayID()).height,
+                                  edge: DockEdge(orientation: defaults?.string(forKey: "orientation")),
+                                  autohide: defaults?.bool(forKey: "autohide") ?? false)
+    }
 
-        let fullFrame = screen.frame
-        let visibleFrame = screen.visibleFrame
-
-        // Clamp x so the panel stays on-screen.
-        let clampedX = max(visibleFrame.minX, min(originX, visibleFrame.maxX - panelWidth))
-
-        // Determine vertical position based on Dock orientation / autohide.
-        let dockDefaults = UserDefaults(suiteName: "com.apple.dock")
-        let autohide = dockDefaults?.bool(forKey: "autohide") ?? false
-        let orientation = dockDefaults?.string(forKey: "orientation") ?? "bottom"
-
-        let originY: CGFloat
-        switch orientation {
-        case "left":
-            originY = visibleFrame.midY - 90
-        case "right":
-            originY = visibleFrame.midY - 90
-        default: // "bottom"
-            let restingTopY = autohide ? fullFrame.minY + 80 : visibleFrame.minY
-            // Magnification lifts the hovered icon above the resting Dock
-            // (~150 pt vs ~80 pt), so clear whichever is taller. Only the
-            // icon's size is trusted, not its AX origin (see above).
-            let magnifiedTopY = fullFrame.minY + currentIconFrame.height
-            originY = max(restingTopY, magnifiedTopY) + gap
-        }
-
-        return NSRect(x: clampedX, y: originY, width: panelWidth, height: panelHeight)
+    /// Sizes the content for the screen the panel will appear on, which can be
+    /// smaller than the main one.
+    private func updateSizingArea() {
+        guard let geometry = Self.currentScreenGeometry() else { return }
+        viewModel.setSizingArea(DockPanelMetrics.sizingArea(iconSize: currentIconFrame.size, on: geometry))
     }
 
     func hide() {

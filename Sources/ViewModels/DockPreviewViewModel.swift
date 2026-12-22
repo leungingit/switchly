@@ -39,6 +39,7 @@ class DockPreviewViewModel: ObservableObject {
     private var currentTarget: DockWindowTarget = .product
     private var currentOriginalBundleURL: URL?
     private var refreshRevision = 0
+    private var sizingArea: CGSize?
     private var currentBundleID: String?
     private var currentBundleURL: URL?
 
@@ -296,11 +297,19 @@ class DockPreviewViewModel: ObservableObject {
         updatePanelWidth()
     }
 
+    /// The panel knows which screen it opens on; until it says so, the main
+    /// screen is the best guess.
+    func setSizingArea(_ area: CGSize) {
+        guard sizingArea != area else { return }
+        sizingArea = area
+        if isPanelVisible { updatePanelWidth() }
+    }
+
     /// Recalculates the panel width and height based on the current card size
     /// setting and window count. The panel exactly fits the content without
     /// clipping or extra padding.
     private func updatePanelWidth() {
-        let visible = NSScreen.main?.visibleFrame.size ?? CGSize(width: 800, height: 600)
+        let visible = sizingArea ?? NSScreen.main?.visibleFrame.size ?? CGSize(width: 800, height: 600)
         let size = DockPanelMetrics.panelSize(
             spec: settings.dockPreviewLayout.spec,
             count: windows.count,
