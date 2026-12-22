@@ -46,6 +46,8 @@ private final class ScriptedConfirmer: DesktopSwitchConfirming {
     var failuresBeforeSuccess: Int
     /// When true the switch never confirms.
     var neverConfirms = false
+    /// Whether the target desktop is on screen once polling gave up.
+    var arrived = false
     private(set) var callCount = 0
     private(set) var lastWindowIDs: Set<CGWindowID> = []
     private(set) var lastOwnerPID: pid_t?
@@ -54,7 +56,9 @@ private final class ScriptedConfirmer: DesktopSwitchConfirming {
         self.failuresBeforeSuccess = failuresBeforeSuccess
     }
 
-    func confirm(number: Int, windowIDs: Set<CGWindowID>, ownerPID: pid_t?) async -> Bool {
+    func hasArrived(spaceID: UInt64) async -> Bool { arrived }
+
+    func confirm(spaceID: UInt64, windowIDs: Set<CGWindowID>, ownerPID: pid_t?) async -> Bool {
         callCount += 1
         lastWindowIDs = windowIDs
         lastOwnerPID = ownerPID
@@ -304,7 +308,37 @@ final class DesktopNavigationServiceTests: XCTestCase {
 
     // MARK: - Confirmation
 
-    func testSwitchIsNotConfirmedWhenTheDesktopNeverArrives() async {
+    func testArrivalWithoutTheWindowsInFrontIsSwitchedButUnconfirmed() async {
+        let confirmer = ScriptedConfirmer()
+        confirmer.neverConfirms = true
+        confirmer.arrived = true
+        let service = makeService(switcher: FakeSwitcher(), confirmer: confirmer)
+        let initial = snapshot(desktops: [(1, 10, true, []), (2, 20, false, [555])])
+        let result = await service.navigate(to: 2, snapshot: initial)
+        XCTAssertEqual(result, .switched(number: 2, path: .applicationActivation, confirmed: false))
+    }
+
+    func testAppVisibleOnAnotherDisplayIsActivatedOnlyAsALastResort() async {
+        var initial = snapshot(desktops: [(1, 10, true, []), (2, 20, false, [555, 666])])
+        initial.otherDisplayVisiblePIDs = [555]
+        let switcher = FakeSwitcher()
+        _ = await makeService(switcher: switcher).navigate(to: 2, snapshot: initial)
+        XCTAssertEqual(switcher.activatedPIDs, [666])
+
+        initial.otherDisplayVisiblePIDs = [555, 666]
+        let hotKeys = FakeHotKeyReader()
+        hotKeys.bindings = DesktopHotKeyBindings(bindings: [2: DesktopHotKeyBinding(keyCode: 19, modifiers: 262_144)])
+        let order = FakeOrderReader()
+        order.order = [10, 20]
+        let result = await makeService(switcher: switcher, hotKeys: hotKeys, order: order).navigate(to: 2, snapshot: initial)
+        XCTAssertEqual(result, .switched(number: 2, path: .systemHotKey, confirmed: true))
+        XCTAssertEqual(switcher.activatedPIDs, [666])
+
+        _ = await makeService(switcher: switcher).navigate(to: 2, snapshot: initial)
+        XCTAssertEqual(switcher.activatedPIDs, [666, 555], "without a hotkey the old path is still tried")
+    }
+
+    func testSwitchThatNeverArrivesIsReportedAsFailed() async {
         let switcher = FakeSwitcher()
         let confirmer = ScriptedConfirmer()
         confirmer.neverConfirms = true
@@ -313,10 +347,7 @@ final class DesktopNavigationServiceTests: XCTestCase {
 
         let result = await service.navigate(to: 2, snapshot: initial)
 
-        guard case .switched(_, _, let confirmed) = result else {
-            return XCTFail("expected a switched result, got \(result)")
-        }
-        XCTAssertFalse(confirmed, "a switch that never arrives must not be reported as confirmed")
+        XCTAssertEqual(result, .failed(reason: "not_arrived"))
         XCTAssertGreaterThan(confirmer.callCount, 1, "the loop must retry inside its budget")
     }
 

@@ -67,6 +67,8 @@ struct DesktopSpaceSnapshot: Equatable {
     /// SkyLight identifier of the display these desktops belong to; keys the
     /// per-display grid layout. Nil when no display could be read.
     var displayID: String? = nil
+    /// Apps with a window on the desktop another display currently shows.
+    var otherDisplayVisiblePIDs: Set<pid_t> = []
 
     /// The overview always has nine slots. Missing desktops are "not created".
     func slot(_ number: Int) -> Desktop? {
