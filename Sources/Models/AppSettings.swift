@@ -476,12 +476,15 @@ struct AppSettings: Codable, Equatable {
             refreshInterval: 2.0,
             enableBackgroundBlur: true,
             thumbnailBackdrop: .legacyDefault,
-            backgroundBlurOpacity: 0.30,
+            // Older readers only know these two density keys.
+            backgroundBlurOpacity: 0.31,
+            preferencesGlassOpacity: 0.31,
             previewDisplayMode: .currentScreen,
             notificationStrategy: .intelligent,
             launchAtLogin: false,
             hideMainWindowOnLaunch: true,
-            monitorFrequency: .balanced
+            monitorFrequency: .balanced,
+            crystalMaterial: .standard
         )
     }
 }
@@ -735,6 +738,17 @@ struct CrystalMaterial: Hashable {
         rimTopOpacity: 0.57,
         panelMaterial: .glass
     )
+
+    /// The look of a fresh install: neutral frosted glass with a faint cool
+    /// white tint. Decoding never falls back to it; settings saved before a
+    /// field existed keep `legacyDefault`.
+    static let standard: CrystalMaterial = {
+        var material = CrystalMaterial.legacyDefault
+        material.tintColor = Color(red: 212.0 / 255, green: 254.0 / 255, blue: 1)
+        material.panelTintCap = 0.10
+        material.sharedDensity = 0.31
+        return material
+    }()
 
     /// Ranges the Preferences sliders offer. Kept here so the controls, the
     /// decode clamp and the QA checks cannot drift apart.

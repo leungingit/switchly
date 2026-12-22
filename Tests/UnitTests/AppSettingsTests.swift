@@ -19,7 +19,8 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.thumbnailSize, .medium)
         XCTAssertTrue(settings.showWindowTitles)
         XCTAssertTrue(settings.enableBackgroundBlur)
-        XCTAssertEqual(settings.backgroundBlurOpacity, 0.30)
+        XCTAssertEqual(settings.backgroundBlurOpacity, 0.31)
+        XCTAssertEqual(settings.preferencesGlassOpacity, 0.31)
         XCTAssertEqual(settings.monitorFrequency, .balanced)
         XCTAssertFalse(settings.launchAtLogin)
         XCTAssertTrue(settings.hideMainWindowOnLaunch)
@@ -31,7 +32,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertFalse(settings.previewHotspotEnabled)
         XCTAssertEqual(settings.previewHotspotEdge, .left)
         XCTAssertFalse(settings.previewShakeEnabled)
-        XCTAssertEqual(settings.crystalMaterial, .legacyDefault)
+        XCTAssertEqual(settings.crystalMaterial, .standard)
         XCTAssertEqual(settings.previewPanelStyle, .classicGrid)
         XCTAssertFalse(settings.gridEnabled)
         XCTAssertEqual(settings.gridStyle, .c)
@@ -213,6 +214,24 @@ final class AppSettingsTests: XCTestCase {
         let decoded = try JSONDecoder().decode(AppSettings.self, from: stripped)
         XCTAssertEqual(decoded.crystalMaterial, .legacyDefault)
         XCTAssertEqual(decoded.previewPanelStyle, .classicGrid)
+    }
+
+    /// Only a fresh install gets the neutral look: a file written before the
+    /// material or its densities were stored keeps the blue it was drawn with.
+    func testNeutralLookAppliesOnlyWithoutSavedSettings() throws {
+        let suite = "switchly.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(SettingsService(defaults: defaults).loadSettings().crystalMaterial, .standard)
+
+        let data = try JSONEncoder().encode(AppSettings.default)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for key in ["crystalMaterial", "backgroundBlurOpacity", "preferencesGlassOpacity"] { object.removeValue(forKey: key) }
+        defaults.set(try JSONSerialization.data(withJSONObject: object), forKey: "com.switchly.settings")
+        let upgraded = SettingsService(defaults: defaults).loadSettings()
+        XCTAssertEqual(upgraded.crystalMaterial, .legacyDefault)
+        XCTAssertEqual(upgraded.panelGlassDensity, 0.30, accuracy: 0.0001)
+        XCTAssertEqual(upgraded.windowGlassDensity, 0.70, accuracy: 0.0001)
     }
 
     func testCrystalMaterialRoundTrip() throws {

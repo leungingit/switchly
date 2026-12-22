@@ -145,6 +145,7 @@ final class GlassAppearanceTests: XCTestCase {
 
     func testLegacyDensitiesArePreservedUntilSharedControlIsUsed() throws {
         var settings = AppSettings.default
+        settings.crystalMaterial = .legacyDefault
         settings.backgroundBlurOpacity = 0.25
         settings.preferencesGlassOpacity = 0.75
         let old = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
