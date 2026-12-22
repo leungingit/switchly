@@ -59,6 +59,23 @@ private final class ProbeApp: NSObject, NSApplicationDelegate {
     var host: PluginHost!
     var coordinator: PluginPanelCoordinator!
     let activity = ProbeActivity()
+
+    /// 内容异步加载，等到可滚动后下移，用于检查文字是否穿过标题栏。
+    private func scrollPanel(attempts: Int) {
+        func find(_ view: NSView) -> NSScrollView? {
+            (view as? NSScrollView) ?? view.subviews.lazy.compactMap(find).first
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            if let scroll = NSApp.windows.lazy.compactMap({ $0.contentView.flatMap(find) }).first,
+               let document = scroll.documentView, document.frame.height > scroll.frame.height + 100 {
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: 100))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            } else if attempts > 0 {
+                self?.scrollPanel(attempts: attempts - 1)
+            }
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = ProcessInfo.processInfo.arguments
         guard let index = args.firstIndex(of: "--plugins"), args.count > index + 1 else { NSApp.terminate(nil); return }
@@ -127,6 +144,7 @@ private final class ProbeApp: NSObject, NSApplicationDelegate {
             return
         }
         coordinator.show(pluginID: "com.switchly.activity-timeline", title: "活动时间线 · 合成夹具验证")
+        if args.contains("--scrolled") { scrollPanel(attempts: 20) }
     }
     private func timeline(in node: PluginUINode) -> PluginUINode? {
         if case .timeline = node { return node }

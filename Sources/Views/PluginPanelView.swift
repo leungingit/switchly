@@ -2,10 +2,12 @@ import SwiftUI
 
 struct PluginPanelView: View {
     @ObservedObject var model: PluginPanelModel
+    /// Shown only while the plugin has not drawn its own heading.
+    let title: String
     let activityImages: PluginActivityImageResolving?
     @State private var settings: AppSettings
-    init(model: PluginPanelModel, activityImages: PluginActivityImageResolving?, settings: AppSettings) {
-        self.model = model; self.activityImages = activityImages; _settings = State(initialValue: settings)
+    init(model: PluginPanelModel, title: String = "", activityImages: PluginActivityImageResolving?, settings: AppSettings) {
+        self.model = model; self.title = title; self.activityImages = activityImages; _settings = State(initialValue: settings)
     }
     private func t(_ key: String) -> String { settings.language.localizedString(key) }
 
@@ -13,6 +15,9 @@ struct PluginPanelView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.lg) {
                 if model.isLoading { ProgressView().accessibilityLabel(Text(t("Loading"))) }
+                if !title.isEmpty, model.errorKey != nil || !model.pendingPermissions.isEmpty {
+                    Text(title).font(.title2.bold())
+                }
                 if !model.pendingPermissions.isEmpty {
                     VStack(alignment: .leading, spacing: DesignTokens.Spacing.md) {
                         Label(t("Plugin permissions need confirmation"), systemImage: "checkmark.shield")
@@ -41,6 +46,10 @@ struct PluginPanelView: View {
             .padding(DesignTokens.Spacing.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // A scroll view that touches the title bar's safe area draws under it.
+        // Starting just below keeps scrolled text out of the window buttons.
+        .padding(.top, DesignTokens.hairline)
+        .clipped()
         .modifier(WindowCrystalModifier(density: settings.windowGlassDensity,
                                         material: settings.crystalMaterial, style: .preferences))
         .preferredColorScheme(settings.theme.colorScheme)

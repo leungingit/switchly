@@ -74,7 +74,7 @@ Switchly 是完全本地运行的 macOS 菜单栏窗口预览与切换工具，�
 
 ## 6. 权限、隐私与系统排障
 
-- 活动追踪唯一合同见 `docs/plugins/activity-timeline-plan.md` AT-D08～D26：记录/截图均默认关闭，独立于使用计数；时长≤400天/100000段/64MiB，截图仅允许列表应用、默认7天/256MiB/640px，无标题/原图/网络。插件需分别确认 `activity.read` 与 `activity.snapshots`，无像素/路径；共享前台通知和底层窗口抓取，清除/撤权拒绝迟到结果，Preview/Worker只用夹具。清除确认自动验收只允许使用可丢弃的独立临时库，禁止对真实历史打开该确认来补截图。
+- 活动追踪唯一合同见 `docs/plugins/activity-timeline-plan.md` AT-D08～D27：记录/截图均默认关闭，独立于使用计数；时长≤400天/100000段/64MiB，截图仅允许列表应用、默认7天/256MiB/640px，无标题/原图/网络。插件需分别确认 `activity.read` 与 `activity.snapshots`，无像素/路径；共享前台通知和底层窗口抓取，清除/撤权拒绝迟到结果，Preview/Worker只用夹具。清除确认自动验收只允许使用可丢弃的独立临时库，禁止对真实历史打开该确认来补截图。
 
 - 用户主动点击且已获 `window.capture` 授权的窗口截图可生成原始位图；此能力与缩略图缓存分离。普通截图与裁剪只驻内存，仅用户主动外部编辑时写入私有临时会话 PNG，显式确认外部保存关闭后重读，结束清理。插件不得获得像素或路径；系统分享仅由用户选择服务触发。约束真源见 `docs/plugins/window-capture-plan.md` WC-D08～D13 与 `PRIVACY_POLICY.md`。
 
