@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>插件 API（apiVersion 1/2）— Switchly</title>
 <meta name="description" content="Switchly Dock 预览插件系统：manifest、运行时、ctx 对象、存储、只读文件、声明式 UI、Scene 与权限模型。">
+<link rel="canonical" href="https://switchly.leungs.win/plugins.html">
 <link rel="icon" href="images/app-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -17,7 +18,7 @@
 <main>
 <h1 style="font-size:38px;margin:48px 0 8px">Dock 预览插件 API</h1>
 <p>插件为 Dock 预览中的应用卡片叠加自定义控件，例如悬停 Apple Music 时显示的播放控制。插件用 JavaScript 编写，运行在内嵌的 JavaScriptCore 中，只返回一棵<b>声明式 UI 树</b>，由 Switchly 用 SwiftUI 绘制。插件拿不到绘图上下文，也不能直接联网或读取任意文件；需要文件时只能申请只读目录权限。</p>
-<div class="note"><b>当前支持 apiVersion 1 和 2，新插件应使用 2。</b>完整中文契约见 <a href="https://github.com/leungingit/switchly/blob/main/docs/plugin-api-reference.md">公开 API 参考</a>，机器能力清单位于 <a href="https://github.com/leungingit/switchly/blob/main/plugin-api/capabilities.json">capabilities.json</a>，manifest 校验规则位于 <a href="https://github.com/leungingit/switchly/blob/main/plugin-api/manifest.schema.json">manifest.schema.json</a>。SDK 与 CLI 已以本仓库零依赖源码包提供，但<b>尚未发布到 npm</b>。</div>
+<div class="note"><b>当前支持 apiVersion 1 和 2，新插件应使用 2。</b>完整中文契约见 <a href="https://github.com/leungingit/switchly/blob/main/docs/plugins/plugin-api-reference.md">公开 API 参考</a>，机器能力清单位于 <a href="https://github.com/leungingit/switchly/blob/main/Plugins/api/capabilities.json">capabilities.json</a>，manifest 校验规则位于 <a href="https://github.com/leungingit/switchly/blob/main/Plugins/api/manifest.schema.json">manifest.schema.json</a>。SDK 与 CLI 已以本仓库零依赖源码包提供，但<b>尚未发布到 npm</b>。</div>
 
 <img class="wide" src="images/shots/music.png" alt="内置 Music 插件在 Dock 预览中的效果">
 <p class="cap">内置 Music 插件（<code>com.switchly.music-controls</code>）由当前源码和示例内容渲染，非实机截图。</p>
@@ -37,7 +38,7 @@
         ├── main.js            # 单文件 bundle
         ├── assets/            # 可选，受路径与包预算限制
         └── locales/en.json, zh-Hans.json   # 可选，供 ctx.t()</code></pre>
-<p>官方插件开发源在外部仓库 <a href="https://github.com/leungingit/switchly-plugins"><code>switchly-plugins</code></a>，路径为 <code>../switchly-plugins/plugins/&lt;id&gt;/</code>。第一阶段只安装用户选择的本地目录；内置插件 ID 不能被用户包覆盖。用户插件更新会重新要求授权。</p>
+<p>官方插件的开发源在独立仓库 <code>switchly-plugins</code>（暂未公开），相对路径为 <code>../switchly-plugins/plugins/&lt;id&gt;/</code>。第一阶段只安装用户选择的本地目录；内置插件 ID 不能被用户包覆盖。用户插件更新会重新要求授权。</p>
 <p>包限制为 32 MiB、最多 1024 个条目、<code>manifest.json</code> 最多 256 KiB、入口最多 2 MiB，并禁止包根或包内任意符号链接。<code>version</code> 只要求非空，以兼容历史 <code>"1"</code>，不强制 SemVer。</p>
 
 <h2 id="manifest">manifest.json</h2>
@@ -194,7 +195,7 @@ node packages/plugin-cli/bin/switchly-plugin.js create &lt;目标目录&gt;</cod
 
 <h2 id="preview">独立预览插件</h2>
 <p>无需运行 Switchly 本体，即可用独立预览 App 和合成数据查看插件。启动器提供模拟 Dock；场景可执行动作、导出截图与报告，并比较视觉基线。默认场景与启动器改进仍在开发中。</p>
-<p>工具包目前为本地候选，可在源码仓库运行 <code>make plugin-preview-package</code> 构建；SDK / CLI 尚未发布到 npm。真实 Dock 悬停、辅助功能切窗、跨屏与桌面玻璃仍需在本体验证。详见<a href="https://github.com/leungingit/switchly/blob/main/docs/plugin-preview-guide.md">预览使用指南</a>与<a href="https://github.com/leungingit/switchly/blob/main/docs/plugin-preview-coverage.md">覆盖矩阵</a>。</p>
+<p>工具包目前为本地候选，可在源码仓库运行 <code>make plugin-preview-package</code> 构建；SDK / CLI 尚未发布到 npm。真实 Dock 悬停、辅助功能切窗、跨屏与桌面玻璃仍需在本体验证。详见<a href="https://github.com/leungingit/switchly/blob/main/docs/plugins/preview/plugin-preview-guide.md">预览使用指南</a>与<a href="https://github.com/leungingit/switchly/blob/main/docs/plugins/preview/plugin-preview-coverage.md">覆盖矩阵</a>。</p>
 
 <h2 id="basics">基础 API 使用案例</h2>
 <p>以下案例面向第一次编写插件的开发者，使用宿主直接加载的 JavaScript。每个案例都是独立的 <code>main.js</code>；先完成案例 1，再按说明替换文件。用户插件安装后默认关闭，需要在「偏好设置 → 插件」中启用并确认所需权限。</p>

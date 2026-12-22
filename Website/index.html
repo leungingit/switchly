@@ -4,43 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Switchly — 看得见的窗口切换 · macOS 菜单栏工具</title>
-<meta name="description" content="Switchly 是完全本地运行的 macOS 菜单栏窗口预览与切换工具：全局预览、Dock 悬停预览、工作区、九宫格桌面、窗口截图与本地活动时间线。">
+<meta name="description" content="macOS 菜单栏窗口预览与切换工具：Dock 悬停预览、工作区、九宫格桌面、窗口截图。开源，窗口内容只留在你的 Mac 上。">
+<link rel="canonical" href="https://switchly.leungs.win/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://switchly.leungs.win/">
+<meta property="og:title" content="Switchly — 先看见窗口，再切换过去">
+<meta property="og:description" content="开源的 macOS 菜单栏窗口预览与切换工具。">
+<meta property="og:image" content="https://switchly.leungs.win/images/shots/dock.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="images/app-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="nav"><div>
   <b>Switchly</b>
-  <a href="#new">新增功能</a><a href="#features">功能</a><a href="#grid">九宫格桌面</a><a href="#start">快速开始</a><a href="#privacy">隐私</a>
+  <a href="#more">功能</a><a href="#start">开始使用</a><a href="#privacy">隐私</a>
   <a href="plugins.html">插件 API</a>
   <a href="https://github.com/leungingit/switchly">GitHub</a>
 </div></header>
 <main>
 
 <section class="hero">
-  <img class="icon" src="images/app-icon.png" alt="Switchly 图标">
-  <h1>Switchly</h1>
-  <p><strong>Your next window, already in sight.</strong></p>
-  <p>原生 macOS 菜单栏应用——先看见窗口，再切换过去。</p>
+  <img class="icon" src="images/app-icon.png" width="128" height="128" alt="Switchly 图标">
+  <h1>先看见窗口，再切换过去。</h1>
+  <p>原生 macOS 菜单栏工具，开源免费。</p>
   <a class="btn" href="https://github.com/leungingit/switchly/releases/latest">下载 macOS 版</a>
-  <a class="btn alt" href="plugins.html">插件开发文档</a>
-  <p style="font-size:14px">macOS 12+ · MIT 开源 · 无账号、不上传窗口内容 · 在线天气可选且默认关闭</p>
+  <a class="btn alt" href="https://github.com/leungingit/switchly">查看源码</a>
 </section>
 
 <section class="roster" aria-label="主要功能截图">
   <div class="stage" id="stage">
-    <figure class="shot on" data-k="dock"><img src="images/shots/dock.png" alt="Dock 悬停预览截图"><figcaption><b>Dock 预览</b>悬停 Dock 图标，直接看到该应用的所有窗口</figcaption></figure>
-    <figure class="shot" data-k="workspace"><img src="images/shots/workspace.png" alt="工作区栏截图" loading="lazy"><figcaption><b>工作区预览</b>按任务编组应用，一键进入 Build / Write / Plan</figcaption></figure>
-    <figure class="shot" data-k="grid"><img src="images/shots/grid.png" alt="九宫格桌面总览截图" loading="lazy"><figcaption><b>九宫格桌面</b>3×3 总览所有桌面，手势八方向直达</figcaption></figure>
-    <figure class="shot" data-k="music"><img src="images/shots/music.png" alt="音乐插件截图" loading="lazy"><figcaption><b>音乐插件</b>悬停 Apple Music 即可控制播放，窗口关闭也能用</figcaption></figure>
+    <figure class="shot on" data-k="dock"><img src="images/shots/dock.png" width="2400" height="1500" alt="Dock 悬停预览截图"><figcaption><b>Dock 预览</b>悬停图标，看到这个应用的所有窗口</figcaption></figure>
+    <figure class="shot" data-k="workspace"><img src="images/shots/workspace.png" width="2400" height="1500" alt="工作区栏截图" loading="lazy"><figcaption><b>工作区</b>按任务编组应用，一键进入</figcaption></figure>
+    <figure class="shot" data-k="grid"><img src="images/shots/grid.png" width="2400" height="1500" alt="九宫格桌面总览截图" loading="lazy"><figcaption><b>九宫格桌面</b>所有桌面，一眼看全</figcaption></figure>
+    <figure class="shot" data-k="music"><img src="images/shots/music.png" width="2000" height="1400" alt="音乐插件截图" loading="lazy"><figcaption><b>音乐插件</b>悬停 Apple Music，直接控制播放</figcaption></figure>
   </div>
-  <div class="picks" role="tablist">
-    <button class="pick on" role="tab" data-k="dock"><img src="images/shots/dock.png" alt=""><span>Dock 预览</span></button>
-    <button class="pick" role="tab" data-k="workspace"><img src="images/shots/workspace.png" alt=""><span>工作区预览</span></button>
-    <button class="pick" role="tab" data-k="grid"><img src="images/shots/grid.png" alt=""><span>九宫格桌面</span></button>
-    <button class="pick" role="tab" data-k="music"><img src="images/shots/music.png" alt=""><span>音乐插件</span></button>
+  <div class="picks" role="tablist" aria-label="选择功能截图">
+    <button class="pick on" role="tab" aria-selected="true" data-k="dock"><img src="images/shots/dock.png" alt=""><span>Dock 预览</span></button>
+    <button class="pick" role="tab" aria-selected="false" data-k="workspace"><img src="images/shots/workspace.png" alt=""><span>工作区</span></button>
+    <button class="pick" role="tab" aria-selected="false" data-k="grid"><img src="images/shots/grid.png" alt=""><span>九宫格桌面</span></button>
+    <button class="pick" role="tab" aria-selected="false" data-k="music"><img src="images/shots/music.png" alt=""><span>音乐插件</span></button>
   </div>
-  <p class="cap">界面截图使用虚构演示内容，由当前源码渲染。</p>
 </section>
 <script>
 (function(){
@@ -57,87 +61,42 @@
 })();
 </script>
 
-
-<section id="new" class="showcase" aria-labelledby="new-title">
-<p class="eyebrow">本次更新</p>
-<h2 id="new-title">看回一天，也截下这一刻。</h2>
-<p class="intro">活动时间线、窗口截图、独立插件预览。先看图，再上手。</p>
-<article class="feature-story activity-story">
-  <div class="story-copy"><h3>一天的脉络，一眼看清。</h3>
-    <p>按应用看趋势与时长，沿时间轴回看会话和截图。翻页时，截图跟随当前会话范围。</p>
-    <p class="feature-meta">记录与截图默认关闭 · 独立授权 · 仅在本机</p>
-    <a href="https://github.com/leungingit/switchly/blob/main/docs/plugins/activity-timeline-plan.md">开启方式与数据边界 →</a>
-  </div>
-  <figure><a href="images/shots/activity.png"><img src="images/shots/activity.png" width="1520" height="1640" loading="lazy" alt="活动时间线原生样例：按应用着色的趋势、时长排行和会话截图"></a><figcaption>正式原生视图 + 合成数据；非个人历史或桌面实拍。点击查看大图。</figcaption></figure>
-</article>
-<article class="feature-story">
-  <div class="story-copy"><h3>截取窗口，留住重点。</h3>
-    <p>从 Dock 卡片拍下窗口，或在原位冻结图像上框选。复制、保存、系统分享；裁剪后随时重新框选。</p>
-    <p class="feature-meta">需明确授权与屏幕录制权限 · 插件不接收像素或路径</p>
-    <a href="https://github.com/leungingit/switchly/blob/main/docs/reviews/window-capture-validation-2026-11-11.md">查看支持范围 →</a>
-  </div>
-  <figure><a href="images/shots/capture-flow.svg"><img src="images/shots/capture-flow.svg" width="1200" height="650" loading="lazy" alt="窗口截图流程示意：相机入口、原位冻结框选、复制保存与重新框选"></a><figcaption>功能流程示意，非产品截图；点击查看大图。标注由系统「预览」完成，保存关闭后显式重读。</figcaption></figure>
-</article>
-<article class="feature-story">
-  <div class="story-copy"><h3>插件开发，先在样例里试。</h3>
-    <p>独立预览复用正式 Runtime 与渲染器。场景驱动交互，导出截图与报告，比较视觉基线。</p>
-    <p class="feature-meta">本地工具 · 尚未发布 npm · 后台路线已测 arm64 / macOS 27.2</p>
-    <a href="plugins.html">插件 API 与开发入口 →</a>
-  </div>
-  <figure><a href="images/shots/preview-flow.svg"><img src="images/shots/preview-flow.svg" width="1200" height="650" loading="lazy" alt="独立插件预览示意：合成场景经过正式运行时，导出图像、界面树、动作和报告"></a><figcaption>工具流程示意，点击查看大图。后台截图仍需图形会话与屏幕录制授权，不代替真实 Dock 和跨屏验收。</figcaption></figure>
-</article>
+<section id="more" class="tiles" aria-label="更多功能">
+  <article class="tile wide-tile">
+    <div class="tile-copy"><h2>四指一滑，八个方向换桌面</h2><p>五指下滑看全局，<code>⌃1</code>–<code>⌃9</code> 直达。默认关闭，按需开启。</p></div>
+    <img src="images/desktop-grid-zh.svg" width="1440" height="460" loading="lazy" alt="九宫格桌面 3×3 总览与手势示意">
+  </article>
+  <article class="tile">
+    <div class="tile-copy"><h2>这一天，花在哪</h2><p>活动时间线按应用汇总时长。默认关闭，记录只存本机。</p></div>
+    <img class="crop" src="images/shots/activity-chart.png" width="800" height="766" loading="lazy" alt="活动时间线：按应用着色的趋势和时长排行，使用样例数据">
+  </article>
+  <article class="tile">
+    <div class="tile-copy"><h2>抽一张牌，听一首歌</h2><p>天气抽卡插件，按今天的天气翻一首歌。</p></div>
+    <img class="crop" src="images/shots/weather.jpg" width="766" height="734" loading="lazy" alt="天气抽卡插件：心情、曲风、场景三张卡片，使用样例天气">
+  </article>
+  <article class="tile wide-tile">
+    <div class="tile-copy"><h2>窗口截图，原位框选</h2><p>从 Dock 卡片点相机，框选后复制、保存或分享。</p></div>
+    <img src="images/shots/capture-flow.svg" width="1200" height="650" loading="lazy" alt="窗口截图流程示意：相机入口、原位冻结框选、复制保存">
+  </article>
 </section>
+<p class="cap">截图使用虚构内容，由应用真实界面渲染；九宫格手势与截图流程为示意图。</p>
 
-<h2 id="features">顺手的窗口入口</h2>
-<div class="grid">
-  <div class="card"><h3>全局窗口预览</h3><p><code>⌘ ⌥ P</code> 展开缩略图，搜索并切换；支持全部／当前桌面、原位窗口复刻。跨桌面切换仍待实机验收。</p></div>
-  <div class="card"><h3>Dock 悬停预览</h3><p>悬停看窗口，横排、竖排或网格；可选边缘热区与摇动鼠标触发。</p></div>
-  <div class="card"><h3>工作区</h3><p>把应用编为 Build / Write / Plan，用快捷键进入。组织窗口入口，不改动系统桌面。</p></div>
-  <div class="card"><h3>音乐与天气抽卡</h3><p>封面、3D 点按转盘与播放控制；翻卡听歌。在线天气可选，默认关闭。</p></div>
-  <div class="card"><h3>原生外观</h3><p>浅色、深色、跟随系统；透明、磨砂或关闭玻璃。支持减少动态效果。</p></div>
-  <div class="card"><h3>本地插件与统计</h3><p>搜索和管理插件，安装本地包；查看键鼠计数与估算节省时间，可随时清除。</p></div>
-</div>
-
-<h2 id="grid">九宫格桌面：所有桌面一眼看全</h2>
-<img class="wide" src="images/desktop-grid-zh.svg" alt="九宫格桌面 3×3 总览与手势">
-<ul>
-  <li><b>八方向切换</b>：四指滑动切到相邻桌面（含斜向），HUD 显示目标位置，方向默认跟随系统自然滑动，可反向。</li>
-  <li><b>五指下滑看全局</b>：打开总览，点击、方向键或 <code>Return</code> 切换；<code>⌃1</code>–<code>⌃9</code> 随处直达。</li>
-  <li><b>手势不打架</b>：开启后接管系统四指滑动，避免双重切换；五指上滑仍打开调度中心，三指拖移不受影响。</li>
-  <li><b>自定义排布</b>：把一个桌面拖到另一个上互换位置，按显示器分别保存、重启保持；<code>⌃N</code> 与卡片编号仍对应真实桌面。</li>
-  <li><b>迷路时</b>：四指静置约 1 秒，HUD 高亮当前桌面，不切换。</li>
-  <li><b>一分钟配置</b>：「偏好设置 → 九宫格」检测辅助功能、屏幕录制、至少两个桌面与系统「切换到桌面」快捷键，缺项一键打开对应设置面板。</li>
-</ul>
-<div class="note warn">默认关闭。接管四指滑动依赖未公开的系统行为；若未来系统变更，关闭「接管系统四指手势」即可恢复。系统滑动动画按真实桌面顺序播放，排布被调整后可能与手指方向相反，开启系统「减少动态效果」可变为淡入淡出。</div>
-
-<h2 id="start">快速开始</h2>
-<ol>
-  <li>从 <a href="https://github.com/leungingit/switchly/releases/latest">Releases</a> 下载 <code>Switchly-&lt;version&gt;.zip</code>，解压后将 <code>Switchly.app</code> 移到「应用程序」。</li>
-  <li>打开后授予<b>辅助功能</b>（查找并聚焦窗口）与<b>屏幕录制</b>（显示缩略图），位于「系统设置 → 隐私与安全性」。</li>
-  <li>在菜单栏偏好设置的「常规 → 窗口来源」选择<b>预览全部窗口</b>，或在「应用」标签添加应用。</li>
-  <li>按 <code>⌘ ⌥ P</code> 呼出预览，点击窗口即可切换。冲突时可在偏好设置中修改快捷键。</li>
+<h2 id="start">三步开始</h2>
+<ol class="steps">
+  <li><b>下载</b>从 <a href="https://github.com/leungingit/switchly/releases/latest">Releases</a> 下载，解压后拖进「应用程序」。</li>
+  <li><b>授权</b>允许「辅助功能」和「屏幕录制」，用来切换窗口和显示缩略图。</li>
+  <li><b>切换</b>按 <code>⌘ ⌥ P</code>，点一下想去的窗口。</li>
 </ol>
-<p>不需要 Xcode。发布包面向 Apple Silicon 与 Intel 通用，目前仅在 Apple Silicon 上测试。</p>
-<div class="note">未配置签名凭据的发布包为 ad-hoc 签名且未公证：请确认来自本仓库 Releases，再用 macOS「仍要打开」。可用 <code>shasum -a 256 -c Switchly-&lt;version&gt;.zip.sha256</code> 校验完整性。没有缩略图时请检查屏幕录制权限；没有任何窗口时检查窗口来源设置。</div>
+<div class="note">需要 macOS 12 或更高版本。发布包可能未经 Apple 公证：首次打开若被拦截，请确认来自上面的 Releases，再到「系统设置 → 隐私与安全性」选择「仍要打开」。</div>
 
-<h3>从源码构建</h3>
-<pre><code>brew install xcodegen      # 需要 Xcode 26+、Swift 5.9
-git clone https://github.com/leungingit/switchly.git &amp;&amp; cd switchly
-# 先将 switchly-plugins 克隆到相邻目录
-(cd ../switchly-plugins &amp;&amp; npm run build)
-make bootstrap &amp;&amp; make build &amp;&amp; make test-unit &amp;&amp; make run</code></pre>
-
-<h2 id="privacy">窗口内容留在你的 Mac 上</h2>
-<ul>
-  <li>窗口内容在本地处理：无账号、无在线授权、无遥测 SDK。唯一的联网功能是可选在线天气，默认关闭。</li>
-  <li><b>缩略图缓存</b>：仅保存压缩小图，自截取起最长 24 小时、磁盘上限 64 MB；放大预览原图不落盘。复用需系统启动会话、目标进程与窗口身份一致。</li>
-  <li><b>清除</b>：删除 <code>~/Library/Caches/Switchly/Thumbnails/</code> 即可；过期文件读取时拒绝并删除。</li>
-  <li>缓存图像可能含窗口内容，未额外加密。详见仓库中的 <a href="https://github.com/leungingit/switchly/blob/main/PRIVACY_POLICY.md">隐私政策</a>。</li>
+<h2 id="privacy">窗口内容，只留在你的 Mac 上</h2>
+<ul class="facts">
+  <li><b>不上传</b>没有账号，没有遥测。</li>
+  <li><b>不联网</b>唯一例外是可选的在线天气，默认关闭。</li>
+  <li><b>不久留</b>缩略图缓存最长 24 小时，上限 64 MB。</li>
 </ul>
-
-<h2>参与</h2>
-<p>遇到无法聚焦的窗口或有新想法？<a href="https://github.com/leungingit/switchly/issues">提交 Issue</a>（附 macOS 版本、芯片、相关应用与复现步骤）。贡献请阅读 <a href="https://github.com/leungingit/switchly/blob/main/CONTRIBUTING.md">CONTRIBUTING</a>，安全问题见 <a href="https://github.com/leungingit/switchly/blob/main/SECURITY.md">SECURITY</a>。</p>
+<p class="cap"><a href="https://github.com/leungingit/switchly/blob/main/PRIVACY_POLICY.md">阅读完整隐私政策</a></p>
 </main>
-<footer>MIT License · <a href="https://github.com/leungingit/switchly">github.com/leungingit/switchly</a> · <a href="https://github.com/leungingit/switchly/blob/main/CHANGELOG.md">更新日志</a></footer>
+<footer>MIT License · <a href="https://github.com/leungingit/switchly">GitHub</a> · <a href="https://github.com/leungingit/switchly/issues">反馈问题</a> · <a href="https://github.com/leungingit/switchly/blob/main/CHANGELOG.md">更新日志</a></footer>
 </body>
 </html>
