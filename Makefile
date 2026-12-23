@@ -180,11 +180,10 @@ github-release: ## Tag and publish a GitHub Release (requires the gh CLI; TAG=vX
 
 # --- Cleanup ---
 
-clean: ## Clean build artifacts
+clean: ## Clean build artifacts (keeps the tracked Xcode project)
 	@echo "${YELLOW}🧹 Cleaning up...${NC}"
 	@rm -rf $(BUILD_DIR)
 	@rm -rf $(DERIVED_DATA)
-	@rm -rf *.xcodeproj
 	@echo "${GREEN}✅ Clean complete!${NC}"
 
 # --- Development helpers ---
