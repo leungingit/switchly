@@ -44,6 +44,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [RELEASING.md](engineering/RELEASING.md) | 版本号规则与发布流程（版本真源是 `Resources/Info.plist`） |
+| [分批修复台账](engineering/reliability-batches-2026-12-17.md) | 设置与统计可靠性、玻璃和 Dock、工作区和九宫格、使用方式统计 |
 | [native-ui-automation.md](engineering/native-ui-automation.md) | 原生界面自动化：自行打开 Switchly 偏好设置、截图核验与失败定位 |
 | [dock-instance-attribution.md](engineering/dock-instance-attribution.md) | Dock 图标、同路径运行实例和窗口归属的匹配规则 |
 | [window-focus-diagnostics.md](engineering/window-focus-diagnostics.md) | AX 枚举、跨桌面目标及焦点校验的失败阶段与回归方法 |

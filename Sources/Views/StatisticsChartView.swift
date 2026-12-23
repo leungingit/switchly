@@ -37,7 +37,7 @@ enum StatisticsChartValueFormat {
             return String(Int(value.rounded()))
         case .seconds:
             // Sub-minute windows read better in seconds; longer ones in minutes.
-            if axisMax < 60 {
+            if axisMax <= 60 {
                 return String(Int(value.rounded()))
             }
             return String(Int((value / 60).rounded()))
@@ -47,8 +47,14 @@ enum StatisticsChartValueFormat {
     func unitSuffix(axisMax: Double) -> String {
         switch self {
         case .count: return ""
-        case .seconds: return axisMax < 60 ? "s" : "m"
+        case .seconds: return axisMax <= 60 ? "s" : "m"
         }
+    }
+
+    /// The smallest value one tick may stand for. A minute axis steps by whole
+    /// minutes: 50 / 100 / 150 s would otherwise be labelled 1m / 2m / 3m.
+    func tickUnit(maxValue: Double) -> Double {
+        self == .seconds && maxValue > 60 ? 60 : 1
     }
 }
 
@@ -86,17 +92,18 @@ enum StatisticsChartMath {
     /// Steps stay >= 1: the plotted values are counts and whole seconds, and a
     /// fractional step would round into duplicate axis labels (0, 1, 1, 2, 2).
     /// A flat-zero series must still produce a drawable axis.
-    static func yTicks(maxValue: Double, targetCount: Int = 4) -> [Double] {
+    static func yTicks(maxValue: Double, targetCount: Int = 4, unit: Double = 1) -> [Double] {
         guard maxValue.isFinite, maxValue > 0 else { return [0, 1] }
-        let step = max(1, niceStep(maxValue / Double(max(1, targetCount))))
+        let step = max(1, niceStep(maxValue / unit / Double(max(1, targetCount)))) * unit
         guard step.isFinite, step > 0 else { return [0, max(1, maxValue)] }
         var ticks: [Double] = [0]
         var value = step
-        while value < maxValue + step * 0.5, ticks.count < 12 {
+        // The last tick must reach the maximum: the plot clamps to it, so a
+        // shorter axis would draw 10 and 12 at the same height.
+        while ticks[ticks.count - 1] < maxValue, ticks.count < 12 {
             ticks.append(value)
             value += step
         }
-        if ticks.count < 2 { ticks.append(max(step, maxValue)) }
         return ticks
     }
 
@@ -138,7 +145,7 @@ enum StatisticsChartMath {
     static func points(values: [Double],
                        size: CGSize,
                        axisMax: Double,
-                       insets: StatisticsChartInsets = .standard) -> [CGPoint] {
+                       insets: StatisticsChartInsets) -> [CGPoint] {
         let plot = plotRect(size: size, insets: insets)
         guard !values.isEmpty else { return [] }
         let safeMax = max(axisMax, 1)
@@ -159,7 +166,7 @@ enum StatisticsChartMath {
     static func bars(values: [Double],
                      size: CGSize,
                      axisMax: Double,
-                     insets: StatisticsChartInsets = .standard) -> [CGRect] {
+                     insets: StatisticsChartInsets) -> [CGRect] {
         let plot = plotRect(size: size, insets: insets)
         guard !values.isEmpty else { return [] }
         let safeMax = max(axisMax, 1)
@@ -273,18 +280,14 @@ struct StatisticsChartView: View {
         .accessibilityLabel(Text(accessibilitySummary))
     }
 
-    private var axisMax: Double {
-        let ticks = StatisticsChartMath.yTicks(maxValue: maxValue)
-        return StatisticsChartMath.axisMaximum(ticks)
-    }
-
     private var maxValue: Double {
         series.flatMap(\.values).max() ?? 0
     }
 
     private func draw(context: inout GraphicsContext, size: CGSize) {
         let plot = StatisticsChartMath.plotRect(size: size, insets: insets)
-        let ticks = StatisticsChartMath.yTicks(maxValue: maxValue)
+        let ticks = StatisticsChartMath.yTicks(maxValue: maxValue,
+                                               unit: valueFormat.tickUnit(maxValue: maxValue))
         let maxValueOnAxis = StatisticsChartMath.axisMaximum(ticks)
         let labeledTicks = Set(StatisticsChartMath.readableTicks(ticks: ticks,
                                                                  axisMax: maxValueOnAxis,
@@ -320,7 +323,8 @@ struct StatisticsChartView: View {
             for item in series {
                 let points = StatisticsChartMath.points(values: item.values,
                                                         size: size,
-                                                        axisMax: maxValueOnAxis)
+                                                        axisMax: maxValueOnAxis,
+                                                        insets: insets)
                 guard points.count > 1 else { continue }
                 var path = Path()
                 path.move(to: points[0])
@@ -341,7 +345,8 @@ struct StatisticsChartView: View {
             let values = series.first?.values ?? []
             let rects = StatisticsChartMath.bars(values: values,
                                                  size: size,
-                                                 axisMax: maxValueOnAxis)
+                                                 axisMax: maxValueOnAxis,
+                                                 insets: insets)
             let color = series.first?.color ?? .accentColor
             for rect in rects {
                 context.fill(Path(rect), with: .color(color))

@@ -571,6 +571,49 @@ final class PreviewCardLayoutTests: XCTestCase {
         XCTAssertEqual(host.frame.size, CGSize(width: 300, height: 240))
         XCTAssertNotNil(host.layer, "minimized card did not become layer-backed")
     }
+
+    /// A bare shape paints itself in the text colour, which turned the light
+    /// theme's loading and unavailable tiles into black blocks.
+    @MainActor
+    func testPlaceholdersAreNotPaintedInTheTextColour() throws {
+        var settings = AppSettings.default
+        settings.theme = .light
+        // No such window: the capture fails, so the card never leaves its placeholders.
+        let window = makeWindow(id: 4_200_001)
+        let cards: [(name: String, view: AnyView)] = [
+            ("preview", AnyView(WindowThumbnailView(window: window, isSelected: false, settings: settings, onHoverChange: { _ in }))),
+            ("dock-loading", AnyView(DockWindowCard(window: window, isSelected: false, settings: settings))),
+            ("dock-failed", AnyView(DockWindowCard(window: window, isSelected: false, settings: settings,
+                                                   initialThumbnail: { _ in .failed(nil) }))),
+        ]
+        for card in cards {
+            let host = layout(card.view.padding(10).background(Color(white: 0.9)).environment(\.colorScheme, .light),
+                              size: CGSize(width: 260, height: 220))
+            host.appearance = NSAppearance(named: .aqua)
+            // Unmounted shows the loading tile; mounted runs the task and moves on to the fallback.
+            for mounted in [false, true] {
+                let hostWindow = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+                if mounted {
+                    hostWindow.contentView = host
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+                }
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                var dark = 0, drawn = 0
+                for x in stride(from: 0, to: bitmap.pixelsWide, by: 4) {
+                    for y in stride(from: 0, to: bitmap.pixelsHigh, by: 4) {
+                        guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                              color.alphaComponent > 0.9 else { continue }
+                        drawn += 1
+                        if color.brightnessComponent < 0.6 { dark += 1 }
+                    }
+                }
+                XCTAssertGreaterThan(drawn, 1_000, "\(card.name) mounted=\(mounted): nothing was rendered")
+                XCTAssertLessThan(Double(dark) / Double(max(drawn, 1)), 0.2, "\(card.name) mounted=\(mounted): placeholder is a dark block")
+                hostWindow.contentView = nil
+            }
+        }
+    }
 }
 
 /// Hover policy of the window replica.

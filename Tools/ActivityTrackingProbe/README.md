@@ -10,7 +10,7 @@ xcodebuild -project Switchly.xcodeproj -scheme SwitchlyActivityProbe -configurat
 open DerivedData/Build/Products/Debug/SwitchlyActivityProbe.app --args --plugins /绝对路径/switchly-plugins/dist-v2/Plugins
 ```
 
-可加 `--dark` 检查深色，加 `--english` 使用英文插件文案；退出使用 Command-Q。验证上午/下午/日/月/年/自定义、日期两端、分组、长应用名、图片尺寸、键盘与面板边界。
+可加 `--scrolled` 在打开后自动下移内容，检查滚动文字是否穿过标题栏；可加 `--dark` 检查深色，加 `--english` 使用英文插件文案；退出使用 Command-Q。验证上午/下午/日/月/年/自定义、日期两端、分组、长应用名、图片尺寸、键盘与面板边界。
 
 `--ungranted` 使用未授权的合成插件元数据，检查正式宿主的待授权提示和「检查权限」入口；不撤销或授予真实插件权限。普通模式对合成 Host 显式注入两项活动授权，仍不读取个人历史。
 

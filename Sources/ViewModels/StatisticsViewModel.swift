@@ -66,6 +66,8 @@ final class StatisticsViewModel: ObservableObject {
     private var settings: AppSettings
     private var snapshot: UsageStatisticsSnapshot = .empty
     private var lastRevision = -1
+    /// Start of the day the cached aggregation was computed for.
+    private var aggregatedDay: Date?
     private var needsAggregation = true
     private var timer: AnyCancellable?
     private var cancellables = Set<AnyCancellable>()
@@ -117,8 +119,6 @@ final class StatisticsViewModel: ObservableObject {
         }
     }
 
-    /// Starts the lightweight revision poll. The panel is short-lived, so this
-    /// is only alive while it is on screen; it does no work when nothing changed.
     /// Subscribes to settings changes without starting the revision poll.
     /// Preferences uses this: it needs the picker to stay in sync, not a timer.
     func observeSettingsChanges() {
@@ -129,8 +129,11 @@ final class StatisticsViewModel: ObservableObject {
                 self?.reloadSettings()
             }
             .store(in: &cancellables)
+        // 偏好窗口可能先打开其他页，模型初始化后到首次订阅前的通知不会重放。
+        reloadSettings()
     }
 
+    /// Starts the lightweight revision poll while the panel is on screen.
     func activate() {
         observeSettingsChanges()
         Task { [weak self] in await self?.awaitReady() }
@@ -157,8 +160,11 @@ final class StatisticsViewModel: ObservableObject {
     func refreshIfNeeded(force: Bool = false) {
         guard didLoad else { return }
         let revision = service.revision
-        guard force || needsAggregation || revision != lastRevision else { return }
+        // Midnight moves every range even when nothing new was recorded.
+        let today = calendar.startOfDay(for: now())
+        guard force || needsAggregation || revision != lastRevision || today != aggregatedDay else { return }
         lastRevision = revision
+        aggregatedDay = today
         needsAggregation = false
         snapshot = service.snapshot()
         recompute()
@@ -241,16 +247,17 @@ final class StatisticsViewModel: ObservableObject {
     // MARK: Baseline
 
     func setPreset(_ preset: EfficiencyBaselinePreset) {
-        var updated = settings
-        updated.efficiencyBaselinePreset = preset
+        var updated = settingsService.loadSettings()
         if preset == .custom, updated.efficiencyBaselineCustom == nil {
-            updated.efficiencyBaselineCustom = baseline.values
+            updated.efficiencyBaselineCustom = EfficiencyBaseline.values(for: updated.efficiencyBaselinePreset)
         }
-        persist(updated, baselinePreset: preset, custom: updated.efficiencyBaselineCustom)
+        updated.efficiencyBaselinePreset = preset
+        persist(updated)
     }
 
     func setCustomSeconds(_ seconds: Double, feature: EfficiencyFeature, keyboard: Bool) {
-        var values = settings.efficiencyBaselineCustom ?? baseline.values
+        var updated = settingsService.loadSettings()
+        var values = updated.efficiencyBaselineCustom ?? EfficiencyBaseline.values(for: updated.efficiencyBaselinePreset)
         switch (feature, keyboard) {
         case (.preview, true): values.previewKeyboardSeconds = seconds
         case (.preview, false): values.previewMouseSeconds = seconds
@@ -259,33 +266,25 @@ final class StatisticsViewModel: ObservableObject {
         case (.workspace, true): values.workspaceKeyboardSeconds = seconds
         case (.workspace, false): values.workspaceMouseSeconds = seconds
         }
-        var updated = settings
         updated.efficiencyBaselineCustom = values
         updated.efficiencyBaselinePreset = .custom
-        persist(updated, baselinePreset: .custom, custom: values)
+        persist(updated)
     }
 
     func restoreRecommendedBaseline() {
-        var updated = settings
+        var updated = settingsService.loadSettings()
         updated.efficiencyBaselinePreset = .standard
         updated.efficiencyBaselineCustom = nil
-        persist(updated, baselinePreset: .standard, custom: nil)
+        persist(updated)
     }
 
-    /// Writes through immediately: the whole point of the in-panel picker is
-    /// to look at the numbers for a few days and then decide.
-    private func persist(_ updated: AppSettings,
-                         baselinePreset: EfficiencyBaselinePreset,
-                         custom: EfficiencyBaselineValues?) {
+    private func persist(_ updated: AppSettings) {
         do {
             try settingsService.saveSettings(updated)
         } catch {
             AppLogger.error("Failed to save efficiency baseline. error=\(error)")
         }
-        settings = updated
-        baseline = EfficiencyBaseline.resolved(preset: baselinePreset, custom: custom)
-        needsAggregation = true
-        refreshIfNeeded(force: true)
+        reloadSettings()
     }
 
     // MARK: Actions

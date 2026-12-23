@@ -73,9 +73,21 @@ class PreferencesViewModel: ObservableObject {
     }
 
     func setShortcutKey(_ key: String?, for app: MonitoredApp) {
+        if let conflict = settings.appShortcutConflict(for: key) {
+            errorMessage = conflict.message(language: settings.language)
+            return
+        }
         var updatedApp = app
         updatedApp.shortcutKey = key
         updateMonitoredApp(updatedApp)
+    }
+
+    func setGlobalShortcutKey(_ key: String?) {
+        if let conflict = settings.globalShortcutConflict(for: key) {
+            errorMessage = conflict.message(language: settings.language)
+            return
+        }
+        updateSettings { $0.globalShortcutKey = key }
     }
 
     func refreshPermissionStatus() {
@@ -117,7 +129,8 @@ class PreferencesViewModel: ObservableObject {
             if appToAdd.shortcutKey?.isEmpty != false {
                 appToAdd.shortcutKey = Self.inferredShortcutKey(
                     for: appToAdd.appName,
-                    globalShortcutKey: settings.globalShortcutKey
+                    globalShortcutKey: settings.globalShortcutKey,
+                    workspaceKeys: settings.workspaceShortcutKeys
                 )
             }
             settings.monitoredApps.append(appToAdd)
@@ -127,7 +140,8 @@ class PreferencesViewModel: ObservableObject {
         }
     }
 
-    static func inferredShortcutKey(for appName: String, globalShortcutKey: String?) -> String? {
+    static func inferredShortcutKey(for appName: String, globalShortcutKey: String?,
+                                    workspaceKeys: Set<String> = []) -> String? {
         guard let scalar = appName.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.first else {
             return nil
         }
@@ -142,7 +156,7 @@ class PreferencesViewModel: ObservableObject {
             return nil
         }
 
-        guard key != globalShortcutKey?.lowercased() else {
+        guard key != globalShortcutKey?.lowercased(), !workspaceKeys.contains(key) else {
             return nil
         }
         return key

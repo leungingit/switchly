@@ -167,9 +167,14 @@ extension DesktopSpaceService: DesktopSpaceOrderReading {}
 /// only the first two signals apply there.
 protocol DesktopSwitchConfirming {
     /// - Parameters:
+    ///   - spaceID: the target desktop.
     ///   - windowIDs: windows the snapshot says live on the target desktop.
     ///   - ownerPID: the app the switch activated, if any.
-    func confirm(number: Int, windowIDs: Set<CGWindowID>, ownerPID: pid_t?) async -> Bool
+    func confirm(spaceID: UInt64, windowIDs: Set<CGWindowID>, ownerPID: pid_t?) async -> Bool
+
+    /// Whether a display shows the target at all. Tells a switch that landed
+    /// without its windows in front from one that never happened.
+    func hasArrived(spaceID: UInt64) async -> Bool
 }
 
 final class SystemDesktopSwitchConfirmer: DesktopSwitchConfirming {
@@ -179,8 +184,12 @@ final class SystemDesktopSwitchConfirmer: DesktopSwitchConfirming {
         self.currentDesktop = currentDesktop
     }
 
-    func confirm(number: Int, windowIDs: Set<CGWindowID>, ownerPID: pid_t?) async -> Bool {
-        guard await currentDesktop.currentDesktopNumber() == number else { return false }
+    func hasArrived(spaceID: UInt64) async -> Bool {
+        await currentDesktop.isCurrentDesktop(spaceID: spaceID)
+    }
+
+    func confirm(spaceID: UInt64, windowIDs: Set<CGWindowID>, ownerPID: pid_t?) async -> Bool {
+        guard await hasArrived(spaceID: spaceID) else { return false }
         // An empty desktop has nothing on screen to verify; reaching it is the
         // whole outcome.
         guard !windowIDs.isEmpty else { return true }
@@ -270,7 +279,13 @@ final class DesktopNavigationService: DesktopNavigationServiceProtocol {
         // one (seen with VS Code spanning desktops). Such apps are skipped; if
         // none is left the desktop is reached by the system hotkey instead.
         let currentPIDs = Set(snapshot.desktops.filter(\.isCurrent).flatMap { $0.windows.map(\.ownerPID) })
-        if let window = desktop.windows.first(where: { !currentPIDs.contains($0.ownerPID) }) {
+        let candidates = desktop.windows.filter { !currentPIDs.contains($0.ownerPID) }
+        // An app also visible on another display may raise that window instead.
+        // Prefer one that is not, then the hotkey, and only then take the chance.
+        var target = candidates.first { !snapshot.otherDisplayVisiblePIDs.contains($0.ownerPID) }
+        let binding = target == nil ? await resolvedHotKey(for: desktop) : nil
+        if target == nil, binding == nil { target = candidates.first }
+        if let window = target {
             activatedPID = window.ownerPID
             path = .applicationActivation
             do {
@@ -283,7 +298,7 @@ final class DesktopNavigationService: DesktopNavigationServiceProtocol {
             }
         } else {
             path = .systemHotKey
-            guard let binding = await resolvedHotKey(for: desktop) else {
+            guard let binding else {
                 AppLogger.warning(
                     "Desktop switch unavailable. target=\(number), reason=hotkey_not_configured"
                 )
@@ -299,7 +314,7 @@ final class DesktopNavigationService: DesktopNavigationServiceProtocol {
 
         let started = Date()
         let confirmed = await waitForArrival(
-            number: number,
+            spaceID: desktop.id,
             windowIDs: Set(desktop.windows.map(\.id)),
             ownerPID: activatedPID
         )
@@ -307,6 +322,9 @@ final class DesktopNavigationService: DesktopNavigationServiceProtocol {
         AppLogger.info(
             "Desktop switch. target=\(number), path=\(path.rawValue), confirmed=\(confirmed), elapsedMs=\(elapsed)"
         )
+        if !confirmed, !(await confirmer.hasArrived(spaceID: desktop.id)) {
+            return .failed(reason: "not_arrived")
+        }
         return .switched(number: number, path: path, confirmed: confirmed)
     }
 
@@ -332,14 +350,14 @@ final class DesktopNavigationService: DesktopNavigationServiceProtocol {
     /// Polls the closed-loop check until it passes or the budget runs out.
     /// An unconfirmed switch is reported as such rather than claimed.
     private func waitForArrival(
-        number: Int,
+        spaceID: UInt64,
         windowIDs: Set<CGWindowID>,
         ownerPID: pid_t?
     ) async -> Bool {
         let deadline = Date().addingTimeInterval(Self.confirmationTimeout)
         while Date() < deadline {
             if Task.isCancelled { return false }
-            if await confirmer.confirm(number: number, windowIDs: windowIDs, ownerPID: ownerPID) {
+            if await confirmer.confirm(spaceID: spaceID, windowIDs: windowIDs, ownerPID: ownerPID) {
                 return true
             }
             try? await Task.sleep(nanoseconds: UInt64(Self.confirmationInterval * 1_000_000_000))

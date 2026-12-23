@@ -90,6 +90,7 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
     private let overlayTwinAXProvider: ((pid_t, [WindowInfo]) -> Set<CGWindowID>?)?
     private let overlayTwinProcessIdentityProvider: (pid_t) -> String?
     private let overlayTwinClock: () -> Date
+    private let closeTracker: WindowCloseTracking
     private let overlayTwinWorkLock = NSLock()
     private var pendingOverlayTwinBatch: OverlayTwinQueryBatch?
     private var inFlightOverlayTwinKeys: Set<OverlayTwinCacheKey> = []
@@ -105,8 +106,10 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         overlayTwinProcessIdentityProvider: @escaping (pid_t) -> String? = {
             WindowMonitorService.defaultOverlayTwinProcessIdentity(for: $0)
         },
-        overlayTwinClock: @escaping () -> Date = { Date() }
+        overlayTwinClock: @escaping () -> Date = { Date() },
+        closeTracker: WindowCloseTracking = WindowCloseTracker.shared
     ) {
+        self.closeTracker = closeTracker
         self.settingsService = settingsService
         self.thumbnailService = thumbnailService
         self.overlayTwinAXProvider = overlayTwinAXProvider
@@ -192,11 +195,11 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         } else {
             ownerPIDs = nil
         }
-        var windows = onScreen.filter { ownerPIDs?.contains($0.ownerPID) ?? true }
-
-        let onScreenIDs = Set(windows.map(\.id))
-        let accessibilityWindows = getAccessibilityWindowsCached(excluding: onScreenIDs, ownedBy: ownerPIDs)
-        windows.append(contentsOf: accessibilityWindows)
+        let owned = onScreen.filter { ownerPIDs?.contains($0.ownerPID) ?? true }
+        let cached = getAccessibilityWindowsCached(excluding: Set(owned.map(\.id)), ownedBy: ownerPIDs)
+        let (visible, accessibilityWindows) = closeTracker.visibleWindows(onScreen: owned, cached: cached)
+        let onScreenIDs = Set(visible.map(\.id))
+        let windows = visible + accessibilityWindows
 
         let snapshot = deferUnverifiedOverlays && !isWindowDiscoveryLimited
             ? overlayTwinSnapshot(from: windows, awaitingOnScreenIDs: onScreenIDs)
@@ -261,11 +264,13 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
             let revision = enumerationRevision
             enumerationQueue.async { [weak self] in
                 guard let self, !progress.isCancelled else { return }
+                let startedAt = Date()
                 let windows = self.getAccessibilityWindows(excluding: [], progress: progress)
                 DispatchQueue.main.async {
                     guard !progress.isCancelled else { return }
                     if revision == self.enumerationRevision {
                         self.accessibilityWindowsCache = (Date(), windows)
+                        self.closeTracker.cachedListRefreshed(startedAt: startedAt)
                     }
                     self.isEnumeratingWindows = false
                     self.enumerationProgress = nil

@@ -1307,8 +1307,9 @@ struct WindowThumbnailView: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .transition(.opacity)
             case .loading:
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.thumbnail)
+                Color.clear
                     .cardSurface(fill: skeletonFill, cornerRadius: DesignTokens.Radius.thumbnail)
+                    .overlay(placeholderBorder)
                     .overlay(
                         ProgressView()
                             .progressViewStyle(.circular)
@@ -1369,9 +1370,17 @@ struct WindowThumbnailView: View {
         AppIconCache.icon(forPID: window.ownerPID)
     }
 
+    private var placeholderBorder: some View {
+        RoundedRectangle(cornerRadius: DesignTokens.Radius.thumbnail, style: .continuous)
+            .strokeBorder(Color.primary.opacity(DesignTokens.Thumbnail.borderOpacity), lineWidth: DesignTokens.hairline)
+            .allowsHitTesting(false)
+    }
+
     private func fallbackThumbnail(icon: NSImage?, text: String) -> some View {
-        RoundedRectangle(cornerRadius: DesignTokens.Radius.thumbnail)
+        // A bare shape would paint itself in the text colour over the fill.
+        Color.clear
             .cardSurface(fill: skeletonFill, cornerRadius: DesignTokens.Radius.thumbnail)
+            .overlay(placeholderBorder)
             .overlay {
                 VStack(spacing: 8) {
                     if let icon = icon {

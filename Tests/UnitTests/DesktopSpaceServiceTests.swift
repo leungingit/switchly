@@ -292,13 +292,38 @@ final class DesktopSpaceServiceTests: XCTestCase {
         XCTAssertEqual(snapshot.maxDisplayDesktopCount, 4)
     }
 
-    func testCurrentDesktopNumberUsesTheDisplayInUse() async {
+    /// Both displays have a desktop 1; the pointer moved to the main display
+    /// while the secondary one was switching.
+    func testConfirmationIgnoresWhichDisplayThePointerIsOn() async {
         let bridge = FakeSpaceBridge()
         bridge.displays = mainSingleSecondaryFour
-        let service = DesktopSpaceService(bridge: bridge, windowProvider: { [] }, activeDisplayProvider: { "secondary" })
+        for pointer in ["main", "secondary", nil] {
+            let service = DesktopSpaceService(bridge: bridge, windowProvider: { [] }, activeDisplayProvider: { pointer })
+            let confirmer = SystemDesktopSwitchConfirmer(currentDesktop: service)
+            let arrived = await confirmer.confirm(spaceID: 853, windowIDs: [], ownerPID: nil)
+            XCTAssertTrue(arrived, "the secondary display shows its third desktop")
+            let stayed = await confirmer.confirm(spaceID: 850, windowIDs: [], ownerPID: nil)
+            XCTAssertFalse(stayed, "the main display's desktop 1 is not the secondary one's")
+        }
+        bridge.isAvailable = false
+        let service = DesktopSpaceService(bridge: bridge, windowProvider: { [] })
+        let unavailable = await service.isCurrentDesktop(spaceID: 853)
+        XCTAssertFalse(unavailable)
+    }
 
-        let number = await service.currentDesktopNumber()
-        XCTAssertEqual(number, 3)
+    func testSnapshotListsAppsVisibleOnOtherDisplays() {
+        func window(_ id: CGWindowID, pid: pid_t) -> WindowInfo {
+            WindowInfo(id: id, ownerPID: pid, ownerName: "App", windowTitle: "", bounds: .zero,
+                       isOnCurrentSpace: false, windowNumber: Int(id))
+        }
+        let snapshot = DesktopSpaceService.buildSnapshot(
+            displays: mainSingleSecondaryFour,
+            windows: [window(1, pid: 11), window(2, pid: 22), window(3, pid: 33)],
+            memberships: [1: [1], 2: [853], 3: [850]],
+            activeDisplay: "main",
+            capturedAt: Date()
+        )
+        XCTAssertEqual(snapshot.otherDisplayVisiblePIDs, [22], "only the desktop the other display shows counts")
     }
 
     func testLayoutSkipsWindowEnumeration() async {
@@ -316,38 +341,6 @@ final class DesktopSpaceServiceTests: XCTestCase {
         XCTAssertEqual(windowReads, 0, "the swipe path must not enumerate windows")
         XCTAssertEqual(layout.desktops.map(\.id), [850, 6, 853, 869])
         XCTAssertEqual(layout.currentDesktop?.number, 3)
-    }
-
-    func testCurrentDesktopNumberIsOneBasedInTheOrdinaryOrder() async {
-        let bridge = FakeSpaceBridge()
-        bridge.displays = [
-            RawDisplaySpaces(
-                identifier: "main",
-                isMain: true,
-                currentSpaceID: 12,
-                spaces: [RawSpace(id: 10, type: 0), RawSpace(id: 11, type: 4), RawSpace(id: 12, type: 0)]
-            )
-        ]
-        let service = DesktopSpaceService(bridge: bridge, windowProvider: { [] })
-
-        let number = await service.currentDesktopNumber()
-        XCTAssertEqual(number, 2, "the full-screen space must not take a number")
-    }
-
-    func testCurrentDesktopNumberIsNilWhenTheCurrentSpaceIsUnknown() async {
-        let bridge = FakeSpaceBridge()
-        bridge.displays = [
-            RawDisplaySpaces(
-                identifier: "main",
-                isMain: true,
-                currentSpaceID: 99,
-                spaces: [RawSpace(id: 10, type: 0)]
-            )
-        ]
-        let service = DesktopSpaceService(bridge: bridge, windowProvider: { [] })
-
-        let number = await service.currentDesktopNumber()
-        XCTAssertNil(number)
     }
 
     // MARK: - Helpers

@@ -24,7 +24,12 @@ final class RecordingStatisticsWriter: UsageStatisticsWriting, @unchecked Sendab
     var storedFile: UsageStatisticsFile?
     var loadError: Error?
     var writeError: Error?
+    var failFirstWrites = 0
     var writeDelay: TimeInterval = 0
+    var storage: UsageStatisticsAtomicWriter?
+    var beforeFirstLoad: (() -> Void)?
+    var beforeFirstWrite: (() -> Void)?
+    var afterFirstWrite: (() -> Void)?
 
     var loadCount: Int { lock.lock(); defer { lock.unlock() }; return _loadCount }
     var writeCount: Int { lock.lock(); defer { lock.unlock() }; return _writeCount }
@@ -32,19 +37,26 @@ final class RecordingStatisticsWriter: UsageStatisticsWriting, @unchecked Sendab
     var maxConcurrentWrites: Int { lock.lock(); defer { lock.unlock() }; return _maxConcurrentWrites }
 
     func load() throws -> UsageStatisticsFile? {
-        lock.lock(); _loadCount += 1; lock.unlock()
+        lock.lock()
+        _loadCount += 1
+        let first = _loadCount == 1
+        lock.unlock()
+        if first { beforeFirstLoad?() }
         if let loadError { throw loadError }
+        if let storage { return try storage.load() }
         return storedFile
     }
 
     func write(_ file: UsageStatisticsFile) throws {
         lock.lock()
         _writeCount += 1
+        let attempt = _writeCount
         let concurrent = _concurrentWrites + 1
         _concurrentWrites = concurrent
         _maxConcurrentWrites = max(_maxConcurrentWrites, concurrent)
         lock.unlock()
 
+        if attempt == 1 { beforeFirstWrite?() }
         if writeDelay > 0 { Thread.sleep(forTimeInterval: writeDelay) }
 
         lock.lock()
@@ -52,8 +64,11 @@ final class RecordingStatisticsWriter: UsageStatisticsWriting, @unchecked Sendab
         let error = writeError
         lock.unlock()
 
+        if attempt <= failFirstWrites { throw TestError.intended }
         if let error { throw error }
+        try storage?.write(file)
         lock.lock(); _written.append(file); lock.unlock()
+        if attempt == 1 { afterFirstWrite?() }
     }
 }
 
@@ -95,12 +110,6 @@ final class UsageStatisticsTests: XCTestCase {
                                ioQueue: DispatchQueue(label: "test.usage.statistics.io"),
                                coalescingDelay: coalescingDelay,
                                maxDelay: maxDelay)
-    }
-
-    private func tempFileURL() -> URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent("switchly-statistics-tests", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString + ".json")
     }
 
     // MARK: 1-2 record / accumulate / day splitting
@@ -475,6 +484,56 @@ final class UsageStatisticsTests: XCTestCase {
         XCTAssertEqual(StatisticsChartMath.niceStep(0), 1)
     }
 
+    func testAxisReachesTheMaximumSoDifferentCountsStayDifferent() {
+        let size = CGSize(width: 300, height: 150)
+        for maximum in 1...500 {
+            let ticks = StatisticsChartMath.yTicks(maxValue: Double(maximum))
+            XCTAssertGreaterThanOrEqual(ticks.last!, Double(maximum), "max=\(maximum) ticks=\(ticks)")
+        }
+        let ticks = StatisticsChartMath.yTicks(maxValue: 12)
+        XCTAssertEqual(ticks, [0, 5, 10, 15])
+        let bars = StatisticsChartMath.bars(values: [10, 12], size: size,
+                                            axisMax: StatisticsChartMath.axisMaximum(ticks), insets: .standard)
+        XCTAssertGreaterThan(bars[1].height, bars[0].height + 1)
+    }
+
+    func testMinuteAxisUsesWholeMinutesAndLabelsMatchTheirHeight() {
+        let format = StatisticsChartValueFormat.seconds
+        for maximum in stride(from: 1.0, through: 7_200, by: 7) {
+            let ticks = StatisticsChartMath.yTicks(maxValue: maximum, unit: format.tickUnit(maxValue: maximum))
+            let axisMax = StatisticsChartMath.axisMaximum(ticks)
+            let scale = format.unitSuffix(axisMax: axisMax) == "m" ? 60.0 : 1.0
+            for tick in ticks {
+                XCTAssertEqual(Double(format.axisLabel(tick, axisMax: axisMax))! * scale, tick, accuracy: 0.001,
+                               "max=\(maximum) ticks=\(ticks)")
+            }
+        }
+    }
+
+    @MainActor
+    func testStatisticsRollOverAtMidnightWithoutANewEvent() async throws {
+        // Labels use the system time zone, so the calendar must too.
+        let calendar = makeCalendar(TimeZone.current.identifier)
+        var current = date(2026, 12, 21, 23, 59, calendar: calendar)
+        let service = makeService(writer: RecordingStatisticsWriter(), calendar: calendar, now: current)
+        service.record(.quickSwitch, source: .currentAppWindowShortcut, at: current)
+        let suite = "com.switchly.tests.midnight.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = StatisticsViewModel(service: service,
+                                        settingsService: SettingsService(defaults: defaults),
+                                        calendar: calendar, now: { current })
+        await model.awaitReady()
+        XCTAssertEqual(model.todaySummary.keyboardCount, 1)
+        XCTAssertEqual(model.bucketLabels.last, "12-21")
+
+        current = date(2026, 12, 22, 0, 1, calendar: calendar)
+        model.refreshIfNeeded()
+        XCTAssertEqual(model.todaySummary.keyboardCount, 0)
+        XCTAssertEqual(model.allTimeSummary.keyboardCount, 1)
+        XCTAssertEqual(model.bucketLabels.last, "12-22")
+    }
+
     func testReadableTicksDropLabelsThatWouldCollide() {
         // The savings chart's plot is ~18 pt tall: four 9 pt labels cannot
         // fit, so only the ones >= 11 pt apart survive. The axis maximum is
@@ -684,6 +743,198 @@ final class UsageStatisticsTests: XCTestCase {
     }
 }
 
+// MARK: - Startup, writes and clearing with disposable files
+
+extension UsageStatisticsTests {
+    private func dockCounts(_ count: Int) -> UsageStatisticsFile {
+        UsageStatisticsFile(days: ["2026-09-29": ["previewPresented:dockHover": count]])
+    }
+
+    private func seededStatistics(delay: TimeInterval = 60) throws
+        -> (UsageStatisticsService, RecordingStatisticsWriter, UsageStatisticsAtomicWriter, Date) {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Switchly-usage-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        let storage = UsageStatisticsAtomicWriter(fileURL: directory.appendingPathComponent("usage-statistics.json"))
+        try storage.write(dockCounts(7))
+        let writer = RecordingStatisticsWriter()
+        writer.storage = storage
+        let calendar = makeCalendar()
+        let now = date(2026, 9, 29, calendar: calendar)
+        let service = makeService(writer: writer, calendar: calendar, now: now,
+                                  coalescingDelay: delay, maxDelay: delay)
+        return (service, writer, storage, now)
+    }
+
+    /// 只在 IO 队列阻塞。由主线程明确放行，避免依赖机器速度碰撞竞态。
+    private func hold(_ started: XCTestExpectation, until release: DispatchSemaphore) -> () -> Void {
+        {
+            started.fulfill()
+            XCTAssertEqual(release.wait(timeout: .now() + 5), .success)
+        }
+    }
+
+    func testConcurrentStartupAndPanelLoadMergeHistoryOnlyOnce() async throws {
+        let (service, writer, storage, _) = try seededStatistics()
+        let started = expectation(description: "启动首读")
+        let release = DispatchSemaphore(value: 0)
+        writer.beforeFirstLoad = hold(started, until: release)
+        let startup = Task { await service.awaitReady() }
+        await fulfillment(of: [started], timeout: 2)
+        // 第二位调用者挂起后，主线程才会放行首次读取。
+        Task { @MainActor in release.signal() }
+        await service.awaitReady()
+        await startup.value
+        XCTAssertEqual(writer.loadCount, 1)
+        XCTAssertEqual(service.snapshot().days, dockCounts(7).days)
+        XCTAssertEqual(try storage.load(), dockCounts(7))
+    }
+
+    func testRecordDuringInitialLoadSurvivesReopen() async throws {
+        let (service, writer, storage, now) = try seededStatistics()
+        let started = expectation(description: "加载尚未结束")
+        let release = DispatchSemaphore(value: 0)
+        writer.beforeFirstLoad = hold(started, until: release)
+        let startup = Task { await service.awaitReady() }
+        await fulfillment(of: [started], timeout: 2)
+        service.record(.previewPresented, source: .dockHover, at: now)
+        release.signal()
+        await startup.value
+        await service.flush()
+        XCTAssertEqual(service.snapshot().days, dockCounts(8).days)
+        XCTAssertEqual(try storage.load(), dockCounts(8))
+    }
+
+    func testClearDiscardsLateHistoryEvenAfterNextRecord() async throws {
+        let (service, writer, storage, now) = try seededStatistics()
+        let suite = "com.switchly.tests.clear.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let panel = StatisticsViewModel(service: service, settingsService: SettingsService(defaults: defaults),
+                                        calendar: makeCalendar(), now: { now })
+        let started = expectation(description: "旧数据尚未返回")
+        let release = DispatchSemaphore(value: 0)
+        writer.beforeFirstLoad = hold(started, until: release)
+        let startup = Task { await panel.awaitReady() }
+        await fulfillment(of: [started], timeout: 2)
+        panel.clear()
+        release.signal()
+        await startup.value
+        await service.flush()
+        XCTAssertTrue(panel.isEmpty)
+        XCTAssertEqual(service.snapshot(), .empty)
+        XCTAssertEqual(try storage.load(), UsageStatisticsFile())
+        service.record(.previewPresented, source: .dockHover, at: now)
+        await service.flush()
+        XCTAssertEqual(try storage.load(), dockCounts(1))
+        XCTAssertEqual(writer.loadCount, 1)
+    }
+
+    func testRecordAfterClearBeforeOldReadReturnsSurvivesTermination() async throws {
+        let (service, writer, storage, now) = try seededStatistics()
+        let started = expectation(description: "清除前的读取尚未结束")
+        let release = DispatchSemaphore(value: 0)
+        writer.beforeFirstLoad = hold(started, until: release)
+        let startup = Task { await service.awaitReady() }
+        await fulfillment(of: [started], timeout: 2)
+        service.clear()
+        service.record(.previewPresented, source: .dockHover, at: now)
+        release.signal()
+        service.flushSync(timeout: 1)
+        await startup.value
+        XCTAssertEqual(service.snapshot().days, dockCounts(1).days)
+        XCTAssertEqual(try storage.load(), dockCounts(1))
+    }
+
+    func testClearFlushWaitsForEarlierWriteAndPersistsEmptyFile() async throws {
+        let (service, writer, storage, now) = try seededStatistics()
+        let started = expectation(description: "旧快照正在写入")
+        let release = DispatchSemaphore(value: 0)
+        writer.beforeFirstWrite = hold(started, until: release)
+        service.record(.previewPresented, source: .dockHover, at: now)
+        let old = Task { await service.flush() }
+        await fulfillment(of: [started], timeout: 2)
+        service.clear()
+        Task { @MainActor in release.signal() }
+        await service.flush()
+        XCTAssertEqual(try storage.load(), UsageStatisticsFile())
+        await old.value
+        XCTAssertEqual(writer.written, [dockCounts(8), UsageStatisticsFile()])
+    }
+
+    func testFirstCoalescedWriteMergesHistoryWithoutExplicitLoad() async throws {
+        let (service, writer, storage, now) = try seededStatistics(delay: 0.01)
+        let written = expectation(description: "自动合并后落盘")
+        writer.afterFirstWrite = { written.fulfill() }
+        service.record(.previewPresented, source: .dockHover, at: now)
+        await fulfillment(of: [written], timeout: 2)
+        await service.flush()
+        XCTAssertEqual(writer.writeCount, 1)
+        XCTAssertEqual(try storage.load(), dockCounts(8))
+    }
+
+    func testTerminationBeforeInitialLoadMergesHistoryAndKeepsFailedWriteDirty() async throws {
+        let (service, writer, storage, now) = try seededStatistics()
+        service.record(.previewPresented, source: .dockHover, at: now)
+        writer.writeError = TestError.intended
+        service.flushSync(timeout: 1)
+        XCTAssertEqual(try storage.load(), dockCounts(7))
+        writer.writeError = nil
+        service.flushSync(timeout: 1)
+        XCTAssertEqual(writer.loadCount, 1)
+        XCTAssertEqual(try storage.load(), dockCounts(8))
+    }
+
+    func testTerminationTimeoutDoesNotReplaceHistoryWithPartialCounts() async throws {
+        let (service, writer, storage, now) = try seededStatistics()
+        let started = expectation(description: "退出时首读仍未完成")
+        let release = DispatchSemaphore(value: 0)
+        writer.beforeFirstLoad = hold(started, until: release)
+        let startup = Task { await service.awaitReady() }
+        await fulfillment(of: [started], timeout: 2)
+        service.record(.previewPresented, source: .dockHover, at: now)
+        service.flushSync(timeout: 0.01)
+        XCTAssertEqual(writer.writeCount, 0)
+        release.signal()
+        await startup.value
+        await service.flush()
+        XCTAssertEqual(writer.loadCount, 1)
+        XCTAssertEqual(try storage.load(), dockCounts(8))
+    }
+
+    func testTerminationWriteTimeoutThenFailureCanRecoverOnNextFlush() async throws {
+        let (service, writer, storage, now) = try seededStatistics()
+        await service.awaitReady()
+        let started = expectation(description: "同步写入超过退出时限")
+        let release = DispatchSemaphore(value: 0)
+        writer.beforeFirstWrite = hold(started, until: release)
+        writer.failFirstWrites = 2
+        service.record(.previewPresented, source: .dockHover, at: now)
+        service.flushSync(timeout: 0.05)
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertEqual(try storage.load(), dockCounts(7))
+        release.signal()
+        await service.flush()
+        XCTAssertEqual(writer.writeCount, 3)
+        XCTAssertEqual(try storage.load(), dockCounts(8))
+    }
+
+    func testReadFailureProtectsHistoryAndReopeningPanelRestoresAutomaticWrite() async throws {
+        let (service, writer, storage, now) = try seededStatistics(delay: 0.02)
+        let written = expectation(description: "恢复后无需再次触发刷新")
+        writer.afterFirstWrite = { written.fulfill() }
+        writer.loadError = TestError.intended
+        service.record(.previewPresented, source: .dockHover, at: now)
+        await service.flush()
+        XCTAssertEqual(writer.writeCount, 0)
+        XCTAssertEqual(try storage.load(), dockCounts(7))
+        writer.loadError = nil
+        await service.awaitReady()
+        await fulfillment(of: [written], timeout: 2)
+        XCTAssertEqual(try storage.load(), dockCounts(8))
+    }
+}
+
 // MARK: - Atomic writer (real files)
 
 final class UsageStatisticsWriterTests: XCTestCase {
@@ -693,7 +944,17 @@ final class UsageStatisticsWriterTests: XCTestCase {
             .appendingPathComponent("switchly-statistics-writer", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: url) }
         return url
+    }
+
+    @MainActor
+    func testHostDefaultsStayOutsideApplicationSupport() async {
+        // 默认路径本身也必须隔离。只比较路径，不读写共享文件。
+        let actual = UsageStatisticsAtomicWriter().fileURL
+        XCTAssertEqual(actual, UsageStatisticsService.defaultFileURL)
+        XCTAssertEqual(actual.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL,
+                       FileManager.default.temporaryDirectory.standardizedFileURL)
     }
 
     func testRoundTripPreservesUnknownKeys() throws {

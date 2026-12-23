@@ -72,11 +72,80 @@ struct DockLayoutSpec: Equatable {
     }
 }
 
+/// The screen edge the Dock sits on, as stored in `com.apple.dock` `orientation`.
+enum DockEdge: String {
+    case bottom, left, right
+
+    init(orientation: String?) { self = orientation.flatMap(DockEdge.init(rawValue:)) ?? .bottom }
+
+    var isVertical: Bool { self != .bottom }
+}
+
+/// The geometry of the screen the Dock is on, in AppKit coordinates.
+struct DockScreenGeometry: Equatable {
+    let frame: CGRect
+    let visibleFrame: CGRect
+    /// Height of the primary display; Accessibility frames count down from its top.
+    let primaryHeight: CGFloat
+    let edge: DockEdge
+    let autohide: Bool
+}
+
 /// Panel sizing for a Dock preview layout. Pure so it can be unit tested.
 enum DockPanelMetrics {
-    /// 只比较面板实际使用的锚点分量；忽略 Dock AX 纵坐标及亚像素抖动。
-    static func sameAnchor(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
-        abs(lhs.midX - rhs.midX) <= 0.5 && abs(lhs.height - rhs.height) <= 0.5
+    /// 只比较面板实际使用的锚点分量；底部 Dock 忽略 AX 纵坐标，侧边 Dock 忽略横坐标，均忽略亚像素抖动。
+    static func sameAnchor(_ lhs: CGRect, _ rhs: CGRect, edge: DockEdge = .bottom) -> Bool {
+        edge.isVertical
+            ? abs(lhs.midY - rhs.midY) <= 0.5 && abs(lhs.width - rhs.width) <= 0.5
+            : abs(lhs.midX - rhs.midX) <= 0.5 && abs(lhs.height - rhs.height) <= 0.5
+    }
+    static let dockGap: CGFloat = 8
+    /// An auto-hidden Dock is not subtracted from `visibleFrame`.
+    static let autohideDockThickness: CGFloat = 80
+
+    /// The part of the screen a panel may cover: everything beyond the Dock.
+    /// Magnification lifts the hovered icon above the resting Dock, so
+    /// whichever is thicker counts.
+    static func panelArea(iconSize: CGSize, on screen: DockScreenGeometry) -> CGRect {
+        let full = screen.frame
+        var area = screen.visibleFrame
+        let resting = screen.autohide ? autohideDockThickness : 0
+        switch screen.edge {
+        case .bottom:
+            let start = max(area.minY, full.minY + max(resting, iconSize.height)) + dockGap
+            area = CGRect(x: area.minX, y: start, width: area.width, height: max(1, area.maxY - start))
+        case .left:
+            let start = max(area.minX, full.minX + max(resting, iconSize.width)) + dockGap
+            area = CGRect(x: start, y: area.minY, width: max(1, area.maxX - start), height: area.height)
+        case .right:
+            let end = min(area.maxX, full.maxX - max(resting, iconSize.width)) - dockGap
+            area.size.width = max(1, end - area.minX)
+        }
+        return area
+    }
+
+    /// `panelSize` keeps `screenMargin` free. The panel already starts beyond
+    /// the Dock, so only the far edge still needs a gap.
+    static func sizingArea(iconSize: CGSize, on screen: DockScreenGeometry) -> CGSize {
+        let area = panelArea(iconSize: iconSize, on: screen)
+        let slack = screenMargin - dockGap
+        return CGSize(width: min(screen.visibleFrame.width, area.width + slack),
+                      height: min(screen.visibleFrame.height, area.height + slack))
+    }
+
+    /// Centres the panel on the icon along the Dock and keeps it on screen.
+    static func panelFrame(size: CGSize, iconFrame: CGRect, on screen: DockScreenGeometry) -> CGRect {
+        let area = panelArea(iconSize: iconFrame.size, on: screen)
+        let width = min(size.width, area.width)
+        let height = min(size.height, area.height)
+        let centeredX = max(area.minX, min(iconFrame.midX - width / 2, area.maxX - width))
+        let iconMidY = screen.primaryHeight - iconFrame.midY
+        let centeredY = max(area.minY, min(iconMidY - height / 2, area.maxY - height))
+        switch screen.edge {
+        case .bottom: return CGRect(x: centeredX, y: area.minY, width: width, height: height)
+        case .left: return CGRect(x: area.minX, y: centeredY, width: width, height: height)
+        case .right: return CGRect(x: area.maxX - width, y: centeredY, width: width, height: height)
+        }
     }
     static let headerHeight: CGFloat = 40
     static let cardPadding: CGFloat = 12        // 6 + 6 around each card
@@ -86,6 +155,15 @@ enum DockPanelMetrics {
     static let stripVerticalInset: CGFloat = 20   // 10 + 10
     static let emptyWidth: CGFloat = 200
     static let screenMargin: CGFloat = 96       // 48 each side
+
+    /// Whether a screenshot is close enough to the slot's shape to fill it.
+    /// Cropping a sliver beats a thin matte band; a clearly wider or taller
+    /// window is shown whole instead.
+    static func thumbnailFills(image: CGSize, slot: CGSize, tolerance: CGFloat) -> Bool {
+        guard image.width > 0, image.height > 0, slot.width > 0, slot.height > 0 else { return false }
+        let ratio = (image.width / image.height) / (slot.width / slot.height)
+        return max(ratio, 1 / ratio) <= 1 + tolerance
+    }
 
     static func cardSize(cardWidth: CGFloat, titleAccessoryHeight: CGFloat = 0) -> CGSize {
         CGSize(width: cardWidth + cardPadding,

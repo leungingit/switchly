@@ -123,6 +123,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 if let error { AppLogger.warning("Mission Control open failed. error=\(error.localizedDescription)") }
             }
         }
+        DesktopGridCoordinator.shared.onDirectSwitchFailed = { target, snapshot, result in
+            GridHUDPanel.shared.presentFailure(target: target, snapshot: snapshot, result: result)
+        }
         DesktopGridCoordinator.shared.onListenerStateChanged = { [weak self] running in
             self?.desktopGridListenerChanged(running)
         }
@@ -308,10 +311,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
-        NotificationCenter.default.publisher(for: .openPluginPanels)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.pluginPanels?.showLauncher() }
-            .store(in: &cancellables)
         NotificationCenter.default.publisher(for: .openPluginPanel)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] notification in

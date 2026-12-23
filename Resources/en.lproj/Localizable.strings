@@ -129,6 +129,8 @@
 
 /* StatusBar */
 "Open Preview" = "Open Preview";
+"Open Workspace" = "Open Workspace";
+"No workspaces yet" = "No workspaces yet";
 "Preferences..." = "Preferences...";
 "Workspaces..." = "Workspaces...";
 "About Switchly" = "About Switchly";
@@ -150,6 +152,10 @@
 "Add Apps" = "Add Apps";
 "No workspace selected" = "No workspace selected";
 "Create Workspace" = "Create Workspace";
+"Shortcut conflicts with Toggle Preview." = "Shortcut conflicts with Toggle Preview.";
+"Shortcut conflicts with an app shortcut." = "Shortcut conflicts with an app shortcut.";
+"Shortcut conflicts with a workspace." = "Shortcut conflicts with a workspace.";
+"Shortcut conflicts with another workspace." = "Shortcut conflicts with another workspace.";
 "No apps in this workspace" = "No apps in this workspace";
 "No windows in this workspace" = "No windows in this workspace";
 "Add apps in the Workspaces window." = "Add apps in the Workspaces window.";
@@ -368,6 +374,7 @@
 "Create it in Mission Control first" = "Create it in Mission Control first";
 "Grant Accessibility in System Settings to switch desktops" = "Grant Accessibility in System Settings to switch desktops";
 "Use ⌃1–9 or the menu to switch" = "Use ⌃1–9 or the menu to switch";
+"Turn on the “Switch to Desktop” shortcuts in System Settings › Keyboard" = "Turn on the “Switch to Desktop” shortcuts in System Settings › Keyboard";
 "Four-finger swipe %@" = "Four-finger swipe %@";
 "or press ⌃%d" = "or press ⌃%d";
 "Right" = "Right";
@@ -669,7 +676,7 @@
 "Allow Screen Recording and Accessibility in System Settings." = "Allow Screen Recording and Accessibility in System Settings.";
 "Screenshot retention" = "Screenshot retention";
 "Applications allowed in screenshots" = "Applications allowed in screenshots";
-"Plugin Panels..." = "Plugin Panels...";
+"Open Panel" = "Open Panel";
 "Plugin Panels" = "Plugin Panels";
 "Clear activity..." = "Clear activity...";
 "Enable application activity?" = "Enable application activity?";
@@ -684,7 +691,6 @@
 "Activity data could not be saved. Check available disk space and try again." = "Activity data could not be saved. Check available disk space and try again.";
 "Enable this plugin in Preferences to open its panel." = "Enable this plugin in Preferences to open its panel.";
 "The plugin panel could not be loaded. Try reopening it." = "The plugin panel could not be loaded. Try reopening it.";
-"No panel plugins are installed." = "No panel plugins are installed.";
 
 "Start date" = "Start date";
 "End date (exclusive)" = "End date (exclusive)";

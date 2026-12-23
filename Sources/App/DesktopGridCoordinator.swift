@@ -35,6 +35,10 @@ final class DesktopGridCoordinator {
     /// nil, which is why the coordinator never touches AppKit windows itself.
     var onListenerStateChanged: ((Bool) -> Void)?
 
+    /// A click or ⌃N switch that did not land: target, the snapshot it was
+    /// based on, and the result. AppDelegate shows it in the HUD.
+    var onDirectSwitchFailed: ((Int, DesktopSpaceSnapshot, DesktopNavigationResult) -> Void)?
+
     /// Five-finger swipe down. AppDelegate opens the overview panel.
     var onOverviewRequested: (() -> Void)?
     private var overviewGestureEnabled = true
@@ -146,7 +150,9 @@ final class DesktopGridCoordinator {
         isNavigating = true
         defer { isNavigating = false }
         let snapshot = await spaceService.loadSnapshot()
-        return await navigation.navigate(to: number, snapshot: snapshot)
+        let result = await navigation.navigate(to: number, snapshot: snapshot)
+        if !result.didSwitch { onDirectSwitchFailed?(number, snapshot, result) }
+        return result
     }
 
     func prerequisiteSnapshot(spaceCount: Int) -> GridPrerequisiteSnapshot {

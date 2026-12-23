@@ -105,6 +105,48 @@ final class WindowPluginCardLifecycleTests: XCTestCase {
         }
     }
 
+    /// A click that lands between two window buttons must not reach the card,
+    /// whose own tap switches windows and hides the panel.
+    func testClickBetweenWindowButtonsDoesNotSwitchWindow() throws {
+        var settings = AppSettings.default
+        settings.dockPreviewCardWidth = 120
+        // An unowned PID: the button action finds no window and changes nothing.
+        let info = WindowInfo(id: 4_100_001, ownerPID: -1, ownerName: "Fixture", windowTitle: "Fixture",
+                              bounds: CGRect(x: 0, y: 0, width: 400, height: 250), isOnCurrentSpace: true, windowNumber: 1)
+        var cardTaps = 0
+        let card = DockWindowCard(window: info, isSelected: false, settings: settings,
+                                  trafficLights: DockWindowCardHostDefaults.trafficLights(for: info, language: .english),
+                                  initialThumbnail: { _ in .loaded(NSImage(size: NSSize(width: 400, height: 250))) })
+        let lights = DockWindowCardHostDefaults.trafficLights(for: info, language: .english)
+        // Buttons are shown permanently here because hover cannot be simulated.
+        let view = NSHostingView(rootView: ZStack(alignment: .topLeading) {
+            card
+            lights.padding(10)
+        }.onTapGesture { cardTaps += 1 })
+        view.frame = NSRect(origin: .zero, size: view.fittingSize)
+        // Same panel kind as production; off every screen, but ordered in so gestures run.
+        let window = NSPanel(contentRect: view.frame.offsetBy(dx: -20_000, dy: -20_000),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.contentView = view
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil); window.contentView = nil }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        func click(_ x: CGFloat, _ yFromTop: CGFloat) throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: x, y: view.frame.height - yFromTop), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+        try click(70, 60)
+        XCTAssertEqual(cardTaps, 1, "对照：点击卡片中部仍然切换窗口")
+        try click(28, 18) // the 4 pt gap between close and minimize
+        XCTAssertEqual(cardTaps, 1, "按钮间隙不能误触切换")
+    }
+
     func testCaptureOnlyWindowOverlayDoesNotDependOnMediaSnapshots() async {
         var manifest = PluginManifest(id: "com.test.capture-only", name: ["en": "Capture"], version: "1", apiVersion: 2,
                                       matches: ["*"], permissions: [.windowCapture], entry: "main.js", refreshInterval: 15)

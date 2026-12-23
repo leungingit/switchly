@@ -22,14 +22,17 @@ final class WorkspacesViewModel: ObservableObject {
 
     init(
         settingsService: SettingsServiceProtocol = SettingsService.shared,
-        shortcutService: ShortcutServiceProtocol = ShortcutService.shared
+        shortcutService: ShortcutServiceProtocol = ShortcutService.shared,
+        installedAppsService: InstalledAppsService? = .shared
     ) {
         self.settingsService = settingsService
         self.shortcutService = shortcutService
         self.settings = settingsService.loadSettings()
         self.selectedWorkspaceID = settings.workspaces.first?.id
-        loadAvailableApps()
-        observeAppearanceChanges()
+        if let installedAppsService {
+            loadAvailableApps(from: installedAppsService)
+        }
+        observeSettingsChanges()
     }
 
     var selectedWorkspace: Workspace? {
@@ -40,10 +43,11 @@ final class WorkspacesViewModel: ObservableObject {
     }
 
     func addWorkspace() {
+        let latest = settingsService.loadSettings()
         let workspace = Workspace(
             name: "Workspace \(settings.workspaces.count + 1)",
-            missingAppDisplayMode: settings.defaultWorkspaceMissingAppDisplayMode,
-            windowSortStrategy: settings.defaultWorkspaceWindowSortStrategy
+            missingAppDisplayMode: latest.defaultWorkspaceMissingAppDisplayMode,
+            windowSortStrategy: latest.defaultWorkspaceWindowSortStrategy
         )
         settings.workspaces.append(workspace)
         selectedWorkspaceID = workspace.id
@@ -129,28 +133,29 @@ final class WorkspacesViewModel: ObservableObject {
     }
 
     func shortcutConflict(for key: String) -> String? {
-        guard !key.isEmpty else {
-            return nil
-        }
-        let normalizedKey = key.lowercased()
+        settings.workspaceShortcutConflict(for: key, workspaceID: selectedWorkspaceID)?
+            .message(language: settings.language)
+    }
 
-        if settings.globalShortcutKey?.lowercased() == normalizedKey {
-            return "Shortcut conflicts with Toggle Preview."
-        }
-        if settings.monitoredApps.contains(where: { $0.shortcutKey?.lowercased() == normalizedKey }) {
-            return "Shortcut conflicts with an app shortcut."
-        }
-        if settings.workspaces.contains(where: { workspace in
-            workspace.id != selectedWorkspaceID && workspace.shortcutKey?.lowercased() == normalizedKey
-        }) {
-            return "Shortcut conflicts with another workspace."
-        }
-        return nil
+    /// Why the selected workspace's stored shortcut currently does nothing.
+    var inactiveShortcutReason: String? {
+        settings.workspaceShortcutConflict(for: selectedWorkspace?.shortcutKey, workspaceID: selectedWorkspaceID,
+                                           enabledAppsOnly: true)?
+            .message(language: settings.language)
+    }
+
+    /// 工作区管理窗口只编辑分组。保存可能早于主队列上的设置通知到达。
+    private func latestSettingsKeepingWorkspaceEdits() -> AppSettings {
+        var latest = settingsService.loadSettings()
+        latest.workspaces = settings.workspaces
+        return latest
     }
 
     private func saveSettings() {
         do {
-            try settingsService.saveSettings(settings)
+            let updated = latestSettingsKeepingWorkspaceEdits()
+            try settingsService.saveSettings(updated)
+            settings = updated
             shortcutService.setupGlobalShortcuts()
         } catch {
             errorMessage = "Failed to save workspaces: \(error.localizedDescription)"
@@ -173,10 +178,10 @@ final class WorkspacesViewModel: ObservableObject {
     /// every `com.apple.*` bundle, which is why an app that was not running
     /// — and every Apple app, Safari included — could not be found at all. See
     /// `InstalledAppsService`.
-    private func loadAvailableApps() {
-        applyAvailableApps(InstalledAppsService.shared.apps)
-        InstalledAppsService.shared.reload()
-        observeAvailableApps()
+    private func loadAvailableApps(from service: InstalledAppsService) {
+        applyAvailableApps(service.apps)
+        service.reload()
+        observeAvailableApps(from: service)
     }
 
     private func applyAvailableApps(_ apps: [InstalledApp]) {
@@ -187,25 +192,21 @@ final class WorkspacesViewModel: ObservableObject {
 
     /// Re-reads the service whenever it re-enumerates, so an app installed or
     /// removed while this window is open shows up without reopening it.
-    private func observeAvailableApps() {
+    private func observeAvailableApps(from service: InstalledAppsService) {
         NotificationCenter.default.publisher(for: InstalledAppsService.didChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.applyAvailableApps(InstalledAppsService.shared.apps)
+                self?.applyAvailableApps(service.apps)
             }
             .store(in: &cancellables)
     }
 
-    private func observeAppearanceChanges() {
+    private func observeSettingsChanges() {
         NotificationCenter.default.publisher(for: .settingsDidChange)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                let latestSettings = settingsService.loadSettings()
-                // 只同步外观，保留正在编辑的工作区及当前选择。
-                settings.theme = latestSettings.theme
-                settings.preferencesGlassOpacity = latestSettings.preferencesGlassOpacity
-                settings.crystalMaterial = latestSettings.crystalMaterial
+                settings = latestSettingsKeepingWorkspaceEdits()
                 ThemeApplier.apply(settings.theme)
             }
             .store(in: &cancellables)
@@ -213,7 +214,15 @@ final class WorkspacesViewModel: ObservableObject {
 }
 
 struct WorkspacesView: View {
-    @StateObject private var viewModel = WorkspacesViewModel()
+    @StateObject private var viewModel: WorkspacesViewModel
+
+    init() {
+        _viewModel = StateObject(wrappedValue: WorkspacesViewModel())
+    }
+
+    init(viewModel: WorkspacesViewModel) {
+        _viewModel = StateObject(wrappedValue: viewModel)
+    }
     @State private var appSearchText = ""
 
     var body: some View {
@@ -337,6 +346,15 @@ struct WorkspacesView: View {
                                 .labelsHidden()
                                 .frame(width: 120)
                             }
+                        }
+
+                        if let reason = viewModel.inactiveShortcutReason {
+                            Label(reason, systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .foregroundColor(.orange)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .padding(.horizontal, 14)
+                                .padding(.bottom, DesignTokens.Spacing.sm)
                         }
 
                         settingRow(t("Missing apps"), systemImage: "app.badge") {

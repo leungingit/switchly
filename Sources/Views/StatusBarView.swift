@@ -56,16 +56,29 @@ class StatusBarController: NSObject, NSMenuDelegate {
     }
     
     private func setupMenu() {
-        let settings = SettingsService.shared.loadSettings()
-        let menu = NSMenu()
+        let menu = Self.makeMenu(settings: SettingsService.shared.loadSettings(), target: self)
         menu.delegate = self
+        statusItem?.menu = menu
+        refreshPanelMenu(menu)
+        AppLogger.info("Configured status menu. itemCount=\(menu.items.count)")
+    }
+
+    /// Rebuilt on every settings change, so titles, the grid switch and the
+    /// workspace list never go stale.
+    static func makeMenu(settings: AppSettings, target: AnyObject) -> NSMenu {
+        let menu = NSMenu()
+        // AppKit otherwise re-enables every item whose target responds, which
+        // made the disabled Desktop Grid entry clickable without effect.
+        menu.autoenablesItems = false
         
         let openPreviewItem = NSMenuItem(title: settings.language.localizedString("Open Preview"), action: #selector(openPreview), keyEquivalent: "")
-        openPreviewItem.target = self
+        openPreviewItem.target = target
         menu.addItem(openPreviewItem)
 
+        menu.addItem(makeWorkspaceItem(settings: settings, target: target))
+
         let desktopGridItem = NSMenuItem(title: settings.language.localizedString("Desktop Grid"), action: #selector(openDesktopGrid), keyEquivalent: "")
-        desktopGridItem.target = self
+        desktopGridItem.target = target
         // R10: the master switch is the only gate. The entry stays visible so
         // the feature is discoverable, but it cannot open the overview while
         // the grid is off (Preferences → Desktop Grid turns it on).
@@ -74,32 +87,48 @@ class StatusBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(NSMenuItem.separator())
         let preferencesItem = NSMenuItem(title: settings.language.localizedString("Preferences..."), action: #selector(openPreferences), keyEquivalent: "")
-        preferencesItem.target = self
+        preferencesItem.target = target
         menu.addItem(preferencesItem)
 
         let workspacesItem = NSMenuItem(title: settings.language.localizedString("Workspaces..."), action: #selector(openWorkspaces), keyEquivalent: "")
-        workspacesItem.target = self
+        workspacesItem.target = target
         menu.addItem(workspacesItem)
 
         let statisticsItem = NSMenuItem(title: settings.language.localizedString("Statistics..."), action: #selector(openStatistics), keyEquivalent: "")
-        statisticsItem.target = self
+        statisticsItem.target = target
         menu.addItem(statisticsItem)
         
-        let panels = NSMenuItem(title: settings.language.localizedString("Plugin Panels..."), action: #selector(openPluginPanels), keyEquivalent: "")
-        panels.target = self; menu.addItem(panels)
-
         let aboutItem = NSMenuItem(title: settings.language.localizedString("About Switchly"), action: #selector(openAboutWindow), keyEquivalent: "")
-        aboutItem.target = self
+        aboutItem.target = target
         menu.addItem(aboutItem)
         
         menu.addItem(NSMenuItem.separator())
         let quitItem = NSMenuItem(title: settings.language.localizedString("Quit Switchly"), action: #selector(quitApp), keyEquivalent: "")
-        quitItem.target = self
+        quitItem.target = target
         menu.addItem(quitItem)
         
-        statusItem?.menu = menu
-        refreshPanelMenu(menu)
-        AppLogger.info("Configured status menu. itemCount=\(menu.items.count), openPreviewEnabled=\(openPreviewItem.isEnabled), preferencesEnabled=\(preferencesItem.isEnabled), aboutEnabled=\(aboutItem.isEnabled), quitEnabled=\(quitItem.isEnabled)")
+        return menu
+    }
+
+    /// The pointer entry to the workspace bar; a workspace without a shortcut
+    /// is reachable only from here.
+    private static func makeWorkspaceItem(settings: AppSettings, target: AnyObject) -> NSMenuItem {
+        let item = NSMenuItem(title: settings.language.localizedString("Open Workspace"), action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for workspace in settings.workspaces {
+            let entry = NSMenuItem(title: workspace.name, action: #selector(openWorkspace(_:)), keyEquivalent: "")
+            entry.target = target
+            entry.representedObject = workspace.id
+            submenu.addItem(entry)
+        }
+        if settings.workspaces.isEmpty {
+            let empty = NSMenuItem(title: settings.language.localizedString("No workspaces yet"), action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            submenu.addItem(empty)
+        }
+        item.submenu = submenu
+        return item
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -114,22 +143,25 @@ class StatusBarController: NSObject, NSMenuDelegate {
                 PluginHost.shared.installedPlugins().filter { $0.package.manifest.supportsPanel }
             }.value
             guard let self, let menu, !Task.isCancelled else { return }
-            for item in menu.items where item.action == #selector(openPluginPanel(_:)) {
-                menu.removeItem(item)
-            }
             let language = SettingsService.shared.loadSettings().language
-            let panels = installed.sorted {
-                $0.package.manifest.displayName(preferredLanguages: [language.rawValue])
-                    .localizedStandardCompare($1.package.manifest.displayName(preferredLanguages: [language.rawValue])) == .orderedAscending
-            }
-            guard let launcher = menu.items.firstIndex(where: { $0.action == #selector(StatusBarController.openPluginPanels) }) else { return }
-            for (offset, plugin) in panels.enumerated() {
-                let item = NSMenuItem(title: plugin.package.manifest.displayName(preferredLanguages: [language.rawValue]),
-                                      action: #selector(openPluginPanel(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = plugin.id
-                menu.insertItem(item, at: launcher + offset)
-            }
+            Self.updatePanelItems(installed.map {
+                (id: $0.id, title: $0.package.manifest.displayName(preferredLanguages: [language.rawValue]))
+            }, in: menu, target: self)
+        }
+    }
+
+    /// One entry per installed panel, listed just before About.
+    static func updatePanelItems(_ panels: [(id: String, title: String)], in menu: NSMenu, target: AnyObject) {
+        for item in menu.items where item.action == #selector(openPluginPanel(_:)) {
+            menu.removeItem(item)
+        }
+        guard let about = menu.items.firstIndex(where: { $0.action == #selector(openAboutWindow) }) else { return }
+        let sorted = panels.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        for (offset, panel) in sorted.enumerated() {
+            let item = NSMenuItem(title: panel.title, action: #selector(openPluginPanel(_:)), keyEquivalent: "")
+            item.target = target
+            item.representedObject = panel.id
+            menu.insertItem(item, at: about + offset)
         }
     }
     
@@ -213,7 +245,7 @@ class StatusBarController: NSObject, NSMenuDelegate {
     
     @objc private func openPreview() {
         AppLogger.info("Status menu selected: Open Preview")
-        PreviewPanel.shared.show()
+        PreviewPanel.shared.show(source: .statusMenu)
     }
 
     @objc private func openDesktopGrid() {
@@ -230,6 +262,12 @@ class StatusBarController: NSObject, NSMenuDelegate {
         NotificationCenter.default.post(name: .openPreferences, object: nil)
     }
 
+    @objc private func openWorkspace(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        AppLogger.info("Status menu selected: Open Workspace. id=\(id)")
+        Task { @MainActor in WorkspaceBarPanel.shared.show(workspaceID: id, source: .statusMenu) }
+    }
+
     @objc private func openWorkspaces() {
         AppLogger.info("Status menu selected: Workspaces")
         NotificationCenter.default.post(name: .openWorkspaces, object: nil)
@@ -240,8 +278,6 @@ class StatusBarController: NSObject, NSMenuDelegate {
         NotificationCenter.default.post(name: .openStatistics, object: nil)
     }
     
-    @objc private func openPluginPanels() { NotificationCenter.default.post(name: .openPluginPanels, object: nil) }
-
     @objc private func openPluginPanel(_ sender: NSMenuItem) {
         guard let pluginID = sender.representedObject as? String else { return }
         NotificationCenter.default.post(name: .openPluginPanel, object: pluginID, userInfo: ["title": sender.title])
@@ -249,7 +285,7 @@ class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func openAboutWindow() {
         AppLogger.info("Status menu selected: About")
-        NSApplication.shared.orderFrontStandardAboutPanel(nil)
+        Task { @MainActor in AboutPanel.show() }
     }
     
     @objc private func quitApp() {
@@ -269,7 +305,7 @@ struct StatusBarPopoverView: View {
             
             Button(action: {
                 AppLogger.info("Status popover selected: Open Preview")
-                PreviewPanel.shared.show()
+                PreviewPanel.shared.show(source: .statusPopover)
             }) {
                 Label(t("Open Preview"), systemImage: "square.on.square")
             }
@@ -324,7 +360,6 @@ struct StatusBarView: View {
 extension Notification.Name {
     static let openPreferences = Notification.Name("com.switchly.openPreferences")
     static let openWorkspaces = Notification.Name("com.switchly.openWorkspaces")
-    static let openPluginPanels = Notification.Name("com.switchly.openPluginPanels")
     static let openPluginPanel = Notification.Name("com.switchly.openPluginPanel")
     static let openStatistics = Notification.Name("com.switchly.openStatistics")
 }

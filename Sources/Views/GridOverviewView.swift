@@ -14,7 +14,8 @@ struct GridOverviewView: View {
     @ObservedObject var viewModel: GridOverviewViewModel
 
     let thumbnailLoader: (WindowInfo, CGSize) async -> NSImage?
-    let openSystemSettings: () -> Void
+    let openAccessibilitySettings: () -> Void
+    let openScreenRecordingSettings: () -> Void
     let openMissionControl: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -188,14 +189,14 @@ struct GridOverviewView: View {
                 banner(
                     text: t("Accessibility is off. Window names and switching may be incomplete."),
                     actionTitle: t("Open System Settings"),
-                    action: openSystemSettings
+                    action: openAccessibilitySettings
                 )
             }
             if viewModel.banners.screenRecordingMissing {
                 banner(
                     text: t("Screen recording is off, so previews are simplified. Icons and titles are unaffected."),
                     actionTitle: t("Open System Settings"),
-                    action: openSystemSettings
+                    action: openScreenRecordingSettings
                 )
             }
             if viewModel.banners.notCreatedCount > 0 {

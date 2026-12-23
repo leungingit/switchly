@@ -267,4 +267,32 @@ final class GridHUDViewModelTests: XCTestCase {
         plain.finish(navigation: .switched(number: 6, path: .applicationActivation, confirmed: true))
         XCTAssertFalse(plain.isVisible)
     }
+
+    // MARK: - Click and ⌃N failures
+
+    func testDirectSwitchFailureExplainsItselfAndHides() {
+        let viewModel = makeViewModel()
+        let desktops = snapshot(count: 3, current: 1)
+
+        viewModel.showFailure(target: 2, snapshot: desktops, result: .failed(reason: "activation_failed"))
+        XCTAssertEqual(viewModel.phase, .failed)
+        XCTAssertTrue(viewModel.isVisible)
+        XCTAssertNotNil(viewModel.autoDismissDelay)
+        XCTAssertEqual(viewModel.subtitle, "Use ⌃1–9 or the menu to switch")
+
+        viewModel.showFailure(target: 2, snapshot: desktops, result: .failed(reason: "hotkey_not_configured"))
+        XCTAssertTrue(viewModel.subtitle.contains("System Settings"), "must not suggest the ⌃N that just failed")
+        XCTAssertEqual(viewModel.autoDismissDelay, GridHUDViewModel.instructionDwell)
+
+        viewModel.showFailure(target: 7, snapshot: desktops, result: .notCreated(number: 7))
+        XCTAssertEqual(viewModel.phase, .notCreated)
+        XCTAssertTrue(viewModel.title.contains("7"))
+
+        viewModel.showFailure(target: 2, snapshot: .empty, result: .notCreated(number: 2))
+        XCTAssertEqual(viewModel.phase, .spacesUnavailable)
+
+        let denied = makeViewModel(accessibility: false)
+        denied.showFailure(target: 2, snapshot: desktops, result: .failed(reason: "activation_failed"))
+        XCTAssertEqual(denied.phase, .accessibilityMissing)
+    }
 }

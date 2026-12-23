@@ -61,7 +61,8 @@ final class DockGlassRenderingTests: XCTestCase {
                 dock.isPanelVisible = true
                 let panel: NSWindow
                 if source.hasPrefix("dock") {
-                    panel = DockPreviewPanel(viewModel: dock)
+                    panel = DockPreviewPanel(viewModel: dock,
+                                             statisticsService: UsageStatisticsService(writer: RecordingStatisticsWriter()))
                 } else {
                     panel = NSWindow(contentRect: frame, styleMask: [.titled, .fullSizeContentView],
                                      backing: .buffered, defer: false)

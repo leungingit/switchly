@@ -138,6 +138,11 @@ struct PluginPreferencesSection: View {
 
     // MARK: - Card
 
+    private func openPanel(_ plugin: InstalledPlugin) {
+        let title = plugin.package.manifest.displayName(preferredLanguages: [language.rawValue])
+        NotificationCenter.default.post(name: .openPluginPanel, object: plugin.id, userInfo: ["title": title])
+    }
+
     private func pluginCard(_ plugin: InstalledPlugin, isSelected: Bool) -> some View {
         let options = plugin.package.manifest.settings ?? []
         return VStack(spacing: 0) {
@@ -158,7 +163,8 @@ struct PluginPreferencesSection: View {
                     ActivityTrackingPreferencesSection(settings: Binding(
                         get: { settings.activityTracking },
                         set: { value in var updated = settings; updated.activityTracking = value; onSettingsChange(updated) }
-                    ), language: language, tracking: activityTracking)
+                    ), language: language, tracking: activityTracking,
+                    openPanel: plugin.package.manifest.supportsPanel ? { openPanel(plugin) } : nil)
                 } else if options.isEmpty {
                     Divider().padding(.leading, 14)
                     Text(t("No additional settings"))

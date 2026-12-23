@@ -427,7 +427,8 @@ class DockHoverMonitor {
                     }
                 } else {
                     // 放大动画会在指针不动时改变同一图标的中心与高度；保留延时，只更新锚点。
-                    if let previous = currentIcon, !DockPanelMetrics.sameAnchor(previous.frame, icon.frame) {
+                    if let previous = currentIcon, !DockPanelMetrics.sameAnchor(previous.frame, icon.frame,
+                                                                                                 edge: DockEdge(orientation: cachedDockOrientation)) {
                         layoutSettlingUntil = max(layoutSettlingUntil, timestamp.addingTimeInterval(2 * dockIconCacheInterval))
                     }
                     currentIcon = icon

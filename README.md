@@ -52,7 +52,7 @@ Hovering Apple Music also shows play / pause, previous, next and Love controls, 
 
 ### Make room for different kinds of work
 
-Group apps into named workspaces—for example, **Build**, **Write**, and **Plan**. Give each workspace a shortcut and choose its window ordering, then access it from a centered workspace bar.
+Group apps into named workspaces—for example, **Build**, **Write**, and **Plan**. Give each workspace a shortcut and choose its window ordering, then open it with that shortcut or from **Open Workspace** in the menu bar.
 
 Workspaces organize app groups and access to their windows; they do not create macOS Spaces or save and restore desktop layouts.
 

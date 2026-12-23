@@ -33,7 +33,10 @@ extension DesktopSpaceServiceProtocol {
 /// snapshot costs one CoreGraphics window list plus one Space query per
 /// window, which is far too much for that cadence.
 protocol DesktopCurrentDesktopReading {
-    func currentDesktopNumber() async -> Int?
+    /// Whether any display currently shows this Space. Asked by ID, not by
+    /// number: every display counts from 1 and the display in use follows the
+    /// pointer, which can move to another screen during a switch.
+    func isCurrentDesktop(spaceID: UInt64) async -> Bool
 }
 
 final class DesktopSpaceService: DesktopSpaceServiceProtocol, DesktopCurrentDesktopReading {
@@ -109,23 +112,13 @@ final class DesktopSpaceService: DesktopSpaceServiceProtocol, DesktopCurrentDesk
         }
     }
 
-    func currentDesktopNumber() async -> Int? {
+    func isCurrentDesktop(spaceID: UInt64) async -> Bool {
         let bridge = self.bridge
-        let activeDisplayProvider = self.activeDisplayProvider
         let queue = self.queue
         return await withCheckedContinuation { continuation in
             queue.async {
-                guard bridge.isAvailable,
-                      let displays = bridge.readSpaces(),
-                      let selection = DesktopSpaceService.ordinarySpaces(
-                          in: displays,
-                          activeDisplay: activeDisplayProvider()
-                      ),
-                      let index = selection.spaces.firstIndex(where: { $0.id == selection.currentSpaceID }) else {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                continuation.resume(returning: index + 1)
+                let displays = bridge.isAvailable ? bridge.readSpaces() ?? [] : []
+                continuation.resume(returning: displays.contains { $0.currentSpaceID == spaceID })
             }
         }
     }
@@ -202,12 +195,18 @@ final class DesktopSpaceService: DesktopSpaceServiceProtocol, DesktopCurrentDesk
             )
         }
 
+        let otherDisplayPIDs = displays
+            .filter { $0.identifier != selection.displayID }
+            .flatMap { windowsBySpace[$0.currentSpaceID] ?? [] }
+            .map(\.ownerPID)
+
         return DesktopSpaceSnapshot(
             desktops: desktops,
             availability: .available,
             capturedAt: capturedAt,
             maxDisplayDesktopCount: maxDisplayDesktopCount,
-            displayID: selection.displayID
+            displayID: selection.displayID,
+            otherDisplayVisiblePIDs: Set(otherDisplayPIDs)
         )
     }
 
