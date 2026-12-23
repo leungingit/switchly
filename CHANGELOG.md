@@ -21,6 +21,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - 全新安装的默认外观由淡蓝磨砂改为中性灰磨砂。已保存的外观设置不受影响。
 - 菜单栏移除重复的“插件面板…”，各插件面板仍直接列在菜单中。活动记录设置里的按钮改为直接打开对应面板。
 - 修复活动时间线等插件面板的标题栏与圆角内容之间露出缝隙、标题重复显示的问题。
+- 修复在 Dock 预览、主预览和工作区栏中关闭窗口反应迟钝的问题。点击后卡片立即消失，不再等待约 1 秒；应用拒绝关闭（例如提示保存）时卡片会恢复。关闭、最小化和缩放不再因目标应用繁忙而卡住 Switchly。
+- 修复从菜单栏打开“关于 Switchly”时，弹窗被前台应用遮住的问题。
+- 修复点击窗口按钮之间的空隙会误切换窗口的问题。
+- 改进 Dock 预览卡片：截图增加细边框，比例接近的截图铺满卡片，过宽或过高的窗口以圆角小窗完整显示，窗口按钮增加衬底。修复 Dock 预览和主预览在浅色外观下，“预览不可用”和加载占位显示为黑块的问题。
 - 修复飞书等应用的透明覆盖窗在首次打开或后台复核期间短暂进入 Dock 预览、造成双卡片闪现和周期性滑动的问题。
 - 主预览和 Dock 预览添加随主题变化的细轮廓与原生窗口阴影，改善浅色背景上的边界辨识。无面板布局移除轮廓和阴影。 / Preview and Dock Preview now use a theme-aware outline and native window shadow for separation on light backgrounds. The no-panel layout omits both.
 

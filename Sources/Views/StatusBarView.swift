@@ -285,7 +285,7 @@ class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func openAboutWindow() {
         AppLogger.info("Status menu selected: About")
-        NSApplication.shared.orderFrontStandardAboutPanel(nil)
+        Task { @MainActor in AboutPanel.show() }
     }
     
     @objc private func quitApp() {

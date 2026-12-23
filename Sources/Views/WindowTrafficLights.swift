@@ -100,8 +100,10 @@ struct WindowTrafficLightButtons: View {
             }
         }
         // macOS hit target: the dot is smaller than the button it sits in.
+        // The shape reaches half the gap to its neighbour, so a click between
+        // two dots never falls through to the card (which switches windows).
         .frame(width: diameter * 1.6, height: diameter * 1.6)
-        .contentShape(Rectangle())
+        .contentShape(Rectangle().inset(by: -diameter * 0.2))
         .accessibilityLabel(label)
         .help(label)
         .onTapGesture {
