@@ -156,6 +156,15 @@ enum DockPanelMetrics {
     static let emptyWidth: CGFloat = 200
     static let screenMargin: CGFloat = 96       // 48 each side
 
+    /// Whether a screenshot is close enough to the slot's shape to fill it.
+    /// Cropping a sliver beats a thin matte band; a clearly wider or taller
+    /// window is shown whole instead.
+    static func thumbnailFills(image: CGSize, slot: CGSize, tolerance: CGFloat) -> Bool {
+        guard image.width > 0, image.height > 0, slot.width > 0, slot.height > 0 else { return false }
+        let ratio = (image.width / image.height) / (slot.width / slot.height)
+        return max(ratio, 1 / ratio) <= 1 + tolerance
+    }
+
     static func cardSize(cardWidth: CGFloat, titleAccessoryHeight: CGFloat = 0) -> CGSize {
         CGSize(width: cardWidth + cardPadding,
                height: cardWidth * 0.625 + cardPadding + max(labelAllowance, labelSpacing + titleAccessoryHeight))

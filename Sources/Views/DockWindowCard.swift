@@ -99,6 +99,7 @@ struct DockWindowCard: View {
                             .padding(4)
                             .background(.regularMaterial)
                             .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.chip))
+                            .padding(.bottom, DesignTokens.Spacing.xs)
                     }
                     .frame(width: cardThumbnailWidth, height: cardThumbnailHeight)
                     .allowsHitTesting(false)
@@ -108,7 +109,8 @@ struct DockWindowCard: View {
                 // visible on hover or when selected.
                 if isHovered || isSelected, let trafficLights {
                     trafficLights
-                        .padding(4)
+                        .background(Capsule().fill(Color.black.opacity(DesignTokens.Thumbnail.controlsBackingOpacity)))
+                        .padding(DesignTokens.Spacing.xs)
                         .transition(.opacity)
                 }
             }
@@ -174,12 +176,7 @@ struct DockWindowCard: View {
         GeometryReader { geometry in
             switch thumbnailState {
             case .loaded(let thumbnail):
-                Image(nsImage: thumbnail)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: geometry.size.width, maxHeight: geometry.size.height)
-                    .background(settings.thumbnailBackdrop.resolvedColor())
-                    .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.thumbnail))
+                loadedThumbnail(thumbnail, slot: geometry.size)
                     .transition(MotionTokens.thumbnailTransition)
             case .failed(let fallbackIcon):
                 fallbackThumbnail(icon: fallbackIcon, text: settings.language.localizedString("Preview unavailable"))
@@ -190,14 +187,54 @@ struct DockWindowCard: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .transition(.opacity)
             case .loading:
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.thumbnail)
+                Color.clear
                     .cardSurface(fill: skeletonFill, cornerRadius: DesignTokens.Radius.thumbnail)
+                    .overlay(thumbnailBorder(thumbnailShape))
                     .overlay(ProgressView().progressViewStyle(.circular))
                     .skeletonPulse(isActive: true)
                     .transition(.opacity)
             }
         }
         .animation(MotionTokens.animated(.easeOut(duration: MotionTokens.contentSwapDuration)), value: thumbnailState)
+    }
+
+    /// Fills the slot when the shapes nearly match; otherwise the whole window
+    /// floats on the matte like a small window of its own.
+    @ViewBuilder
+    private func loadedThumbnail(_ thumbnail: NSImage, slot: CGSize) -> some View {
+        let outer = thumbnailShape
+        if DockPanelMetrics.thumbnailFills(image: thumbnail.size, slot: slot,
+                                           tolerance: DesignTokens.Thumbnail.fillTolerance) {
+            Image(nsImage: thumbnail)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                // Keep the title bar: any crop comes off the bottom.
+                .frame(width: slot.width, height: slot.height, alignment: .top)
+                .clipShape(outer)
+                .overlay(thumbnailBorder(outer))
+        } else {
+            let inner = RoundedRectangle(cornerRadius: DesignTokens.Radius.chip, style: .continuous)
+            Image(nsImage: thumbnail)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .clipShape(inner)
+                .overlay(thumbnailBorder(inner))
+                .shadow(color: .black.opacity(DesignTokens.Thumbnail.floatingShadowOpacity),
+                        radius: DesignTokens.Thumbnail.floatingShadowRadius, x: 0, y: 1)
+                .padding(DesignTokens.Spacing.xs)
+                .frame(width: slot.width, height: slot.height)
+                .background(outer.fill(settings.thumbnailBackdrop.resolvedColor()))
+        }
+    }
+
+    private var thumbnailShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: DesignTokens.Radius.thumbnail, style: .continuous)
+    }
+
+    private func thumbnailBorder(_ shape: RoundedRectangle) -> some View {
+        shape
+            .strokeBorder(Color.primary.opacity(DesignTokens.Thumbnail.borderOpacity), lineWidth: DesignTokens.hairline)
+            .allowsHitTesting(false)
     }
 
     private func loadThumbnail() async {
@@ -234,8 +271,10 @@ struct DockWindowCard: View {
     }
 
     private func fallbackThumbnail(icon: NSImage?, text: String) -> some View {
-        RoundedRectangle(cornerRadius: DesignTokens.Radius.thumbnail)
+        // A bare shape would paint itself in the text colour over the fill.
+        Color.clear
             .cardSurface(fill: skeletonFill, cornerRadius: DesignTokens.Radius.thumbnail)
+            .overlay(thumbnailBorder(thumbnailShape))
             .overlay {
                 VStack(spacing: 4) {
                     if let icon = icon {

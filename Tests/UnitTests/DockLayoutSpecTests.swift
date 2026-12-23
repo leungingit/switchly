@@ -124,4 +124,19 @@ final class DockLayoutSpecTests: XCTestCase {
         let grid = try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: json))
         XCTAssertEqual(grid.dockPreviewLayout, .grid)
     }
+
+    func testOnlyNearMatchingScreenshotsFillTheSlot() {
+        let slot = CGSize(width: 120, height: 75)
+        func fills(_ width: CGFloat, _ height: CGFloat) -> Bool {
+            DockPanelMetrics.thumbnailFills(image: CGSize(width: width, height: height), slot: slot,
+                                            tolerance: DesignTokens.Thumbnail.fillTolerance)
+        }
+        XCTAssertTrue(fills(1600, 1000))
+        XCTAssertTrue(fills(1920, 1080))
+        XCTAssertTrue(fills(1500, 1000))
+        XCTAssertFalse(fills(1024, 768), "4:3 窗口完整显示")
+        XCTAssertFalse(fills(2560, 1080))
+        XCTAssertFalse(fills(400, 800))
+        XCTAssertFalse(fills(0, 0))
+    }
 }

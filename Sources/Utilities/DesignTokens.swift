@@ -61,6 +61,18 @@ enum DesignTokens {
         static let panelBorderOpacity: Double = 0.22
     }
 
+    /// Window screenshots inside a Dock preview card.
+    enum Thumbnail {
+        /// Keeps a white window readable on a light card, and a dark one on a dark card.
+        static let borderOpacity: Double = 0.18
+        /// Screenshots within this ratio of the slot fill it; others float on the matte.
+        static let fillTolerance: CGFloat = 0.12
+        static let floatingShadowOpacity: Double = 0.22
+        static let floatingShadowRadius: CGFloat = 3
+        /// Backing that keeps the window buttons legible on any screenshot.
+        static let controlsBackingOpacity: Double = 0.32
+    }
+
     /// Dock preview plugin overlays (docs/dock-preview-plugins-design.md §3.5).
     /// Plugins pick a named size; these are the only point values they get.
     enum Plugin {
