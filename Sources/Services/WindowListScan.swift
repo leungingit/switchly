@@ -45,11 +45,33 @@ enum WindowListScan {
         return result
     }
 
+    /// 盖在窗口内容区上的同进程无标题图层。`entries` 须为屏上窗口，由前到后排列。
+    static func contentLayerIDs(of windowID: CGWindowID, in entries: [[String: Any]]) -> [CGWindowID] {
+        func bounds(_ entry: [String: Any]) -> CGRect? {
+            (entry[kCGWindowBounds as String] as? [String: Any]).flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
+        }
+        guard let index = entries.firstIndex(where: { $0[kCGWindowNumber as String] as? CGWindowID == windowID }),
+              let pid = entries[index][kCGWindowOwnerPID as String] as? pid_t,
+              let window = bounds(entries[index]) else { return [] }
+        return entries[..<index].compactMap { entry in
+            guard entry[kCGWindowOwnerPID as String] as? pid_t == pid,
+                  (entry[kCGWindowLayer as String] as? Int) == 0,
+                  (entry[kCGWindowName as String] as? String ?? "").isEmpty,
+                  let layer = bounds(entry), WindowGeometryRules.isContentLayer(layer, of: window) else { return nil }
+            return entry[kCGWindowNumber as String] as? CGWindowID
+        }
+    }
+
+    /// 供 CoreGraphics 窗口接口使用的编号数组；元素是编号本身，不是对象。
+    static func windowArray(_ ids: [CGWindowID]) -> CFArray? {
+        var values = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
+        guard !values.isEmpty else { return nil }
+        return CFArrayCreate(kCFAllocatorDefault, &values, values.count, nil)
+    }
+
     /// 给定的窗口里哪些仍然存在（含离屏窗口）。只查询这些窗口，不枚举整个系统。
     static func existingWindowIDs(among ids: [CGWindowID]) -> Set<CGWindowID> {
-        var values = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
-        guard !values.isEmpty,
-              let array = CFArrayCreate(kCFAllocatorDefault, &values, values.count, nil),
+        guard let array = windowArray(ids),
               let entries = CGWindowListCreateDescriptionFromArray(array) as? [[String: Any]] else { return [] }
         return Set(entries.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
     }

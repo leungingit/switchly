@@ -78,4 +78,28 @@ final class WindowListScanTests: XCTestCase {
             }))
         }
     }
+
+    func testContentLayersIncludeOnlyUntitledAlignedLayersInFront() {
+        func entry(_ id: CGWindowID, pid: pid_t = 7, name: String? = nil, layer: Int = 0, _ rect: CGRect) -> [String: Any] {
+            var entry: [String: Any] = [kCGWindowNumber as String: id, kCGWindowOwnerPID as String: pid,
+                                        kCGWindowLayer as String: layer,
+                                        kCGWindowBounds as String: rect.dictionaryRepresentation as! [String: Any]]
+            entry[kCGWindowName as String] = name
+            return entry
+        }
+        let window = CGRect(x: 510, y: 240, width: 900, height: 600)
+        let content = CGRect(x: 510, y: 280, width: 900, height: 560)
+        let entries = [
+            entry(1, content), entry(2, name: "", content),
+            entry(3, name: "另一个窗口", content),
+            entry(4, pid: 8, content),
+            entry(5, layer: 3, content),
+            entry(6, window),
+            entry(7, CGRect(x: 510, y: 280, width: 400, height: 560)),
+            entry(10, name: "视频播放器", window),
+            entry(11, content),
+        ]
+        XCTAssertEqual(WindowListScan.contentLayerIDs(of: 10, in: entries), [1, 2])
+        XCTAssertEqual(WindowListScan.contentLayerIDs(of: 99, in: entries), [])
+    }
 }
