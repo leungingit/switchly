@@ -24,30 +24,13 @@ struct DockPreviewView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            if viewModel.hidesWindowStrip {
-                // Plugin option: widget only, no window previews.
-            } else if viewModel.windows.isEmpty {
-                // Apps like Music are often used with no window open; their
-                // plugin card (below) replaces the empty state.
-                if !viewModel.pluginOverlay.hasCenter { emptyState }
-            } else {
-                windowStrip
-            }
-            // Plugin card sits below the previews, never over them.
-            DockPluginSlotView(overlay: viewModel.pluginOverlay, slots: [.center],
-                               settings: settings, fallback: nil)
-                // Ideal height, so a too-small panel can't squeeze the card
-                // and have that squeezed height measured back.
-                .fixedSize(horizontal: false, vertical: true)
-                .background(GeometryReader { proxy in
-                    Color.clear.preference(key: PluginCardHeightKey.self, value: proxy.size.height)
-                })
-                .onPreferenceChange(PluginCardHeightKey.self) { viewModel.pluginCardHeightMeasured($0) }
-                .padding(.horizontal, DesignTokens.Spacing.sm)
-                .padding(.bottom, DesignTokens.Spacing.sm)
+            // 速览由面板的图层视图显示，这里只留玻璃底，避免滑动时重建界面。
+            if !viewModel.isGlancing { content }
         }
-        .frame(width: viewModel.panelWidth, height: viewModel.panelHeight)
+        .frame(width: viewModel.isGlancing ? nil : viewModel.panelWidth,
+               height: viewModel.isGlancing ? nil : viewModel.panelHeight)
+        .frame(maxWidth: viewModel.isGlancing ? .infinity : nil,
+               maxHeight: viewModel.isGlancing ? .infinity : nil)
         .scaleEffect(viewModel.isPanelVisible ? 1 : 0.88, anchor: .bottom)
         .opacity(viewModel.isPanelVisible ? 1 : 0)
         .animation(MotionTokens.animated(MotionTokens.panelSpring), value: viewModel.isPanelVisible)
@@ -63,6 +46,32 @@ struct DockPreviewView: View {
             viewModel.hidePanel()
             DockPreviewPanel.shared.hide()
         }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        header
+        if viewModel.hidesWindowStrip {
+            // Plugin option: widget only, no window previews.
+        } else if viewModel.windows.isEmpty {
+            // Apps like Music are often used with no window open; their
+            // plugin card (below) replaces the empty state.
+            if !viewModel.pluginOverlay.hasCenter { emptyState }
+        } else {
+            windowStrip
+        }
+        // Plugin card sits below the previews, never over them.
+        DockPluginSlotView(overlay: viewModel.pluginOverlay, slots: [.center],
+                           settings: settings, fallback: nil)
+            // Ideal height, so a too-small panel can't squeeze the card
+            // and have that squeezed height measured back.
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { proxy in
+                Color.clear.preference(key: PluginCardHeightKey.self, value: proxy.size.height)
+            })
+            .onPreferenceChange(PluginCardHeightKey.self) { viewModel.pluginCardHeightMeasured($0) }
+            .padding(.horizontal, DesignTokens.Spacing.sm)
+            .padding(.bottom, DesignTokens.Spacing.sm)
     }
 
     // MARK: - Header
@@ -223,9 +232,8 @@ struct DockPreviewView: View {
     // MARK: - Helpers
 
     private func resolvedAppIcon() -> NSImage? {
-        // Cached per app name — resolving walks runningApplications and the
-        // header re-renders on every hover / window refresh.
-        AppIconCache.icon(forAppName: viewModel.appName)
+        // Cached — the header re-renders on every hover / window refresh.
+        AppIconCache.icon(forDockApp: viewModel.appName, bundleURL: viewModel.currentBundleURL)
     }
 
     private func t(_ key: String) -> String {

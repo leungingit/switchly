@@ -22,6 +22,7 @@ enum AppIconCache {
     private static let pidIcons = NSCache<NSNumber, NSImage>()
     private static let bundleIcons = NSCache<NSString, NSImage>()
     private static let nameIcons = NSCache<NSString, NSImage>()
+    private static let pathIcons = NSCache<NSString, NSImage>()
 
     /// Icon of the running application that owns `pid`, or nil when the
     /// process is gone.
@@ -52,6 +53,20 @@ enum AppIconCache {
         }
         let icon = NSWorkspace.shared.icon(forFile: url.path)
         bundleIcons.setObject(icon, forKey: bundleIdentifier as NSString)
+        return icon
+    }
+
+    /// Icon of an application hovered in the Dock. The bundle path the Dock
+    /// reports identifies it exactly; its AX title may differ from the
+    /// process's localized name, and such a miss walked every running app
+    /// again on each lookup.
+    static func icon(forDockApp appName: String, bundleURL: URL?) -> NSImage? {
+        guard let path = bundleURL?.path else { return icon(forAppName: appName) }
+        if let cached = pathIcons.object(forKey: path as NSString) {
+            return cached
+        }
+        let icon = NSWorkspace.shared.icon(forFile: path)
+        pathIcons.setObject(icon, forKey: path as NSString)
         return icon
     }
 

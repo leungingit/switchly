@@ -79,9 +79,9 @@
 		19D8865CE6B440360F8A8FD1 /* DockHoverMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F1BA9BCBF86263E95FA72E5 /* DockHoverMonitor.swift */; };
 		1A3FB074DE69877640E4C4C3 /* PluginSystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2075EF2C2BB975028EACF92B /* PluginSystemTests.swift */; };
 		1AE4248DBEAFF864A9F7AFAF /* WindowAttribution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940A7A794F6DD07A68D136E5 /* WindowAttribution.swift */; };
-		1B6794A61B14719E408BBADF /* DockSwitchPacer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4684F489A0D294E3AECF603 /* DockSwitchPacer.swift */; };
 		1B6AE9BC691A308C16A5EA1C /* MultitouchSupportBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D447AD32A6353A590DABAC /* MultitouchSupportBridge.swift */; };
 		1BA0CE4695D1B039B6EC9681 /* CompositeMediaBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335508281F5AD4489965D4E7 /* CompositeMediaBridge.swift */; };
+		1C47C200E1D299D8761E2BFA /* DockGlanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36D9B8185715FB9E6C799EC4 /* DockGlanceView.swift */; };
 		1C7B5875AA822149652E7BB0 /* GLTFKit2IntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80A5E775080EF6B6E142F82F /* GLTFKit2IntegrationTests.swift */; };
 		1CFBE36A0124E205985E2F2E /* ActivitySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018D232D769133B7CAAB3950 /* ActivitySession.swift */; };
 		1CFC9F27FDFBA407F1BFFD8F /* PluginPackageValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0B33F8C9A8F026E60C8811 /* PluginPackageValidator.swift */; };
@@ -216,6 +216,7 @@
 		44E34B225AAEBA4F62BDD5B1 /* DesktopGridPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = E45A98D28A737E5ADEBC79FE /* DesktopGridPalette.swift */; };
 		44E54671F1C257A0F647CB99 /* PluginScene3DAssetLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0E0F866AFB73ADAB80E005 /* PluginScene3DAssetLoader.swift */; };
 		452E682529C492633992CE4F /* PluginSurfaceRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5804A5B392ED177FDC2F9519 /* PluginSurfaceRequest.swift */; };
+		454EE4DF4DB48AEB9D63CCD3 /* DockSweepDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E19EA3695B5843D8514FE38 /* DockSweepDetector.swift */; };
 		45F7C3227DFAFDD37F41A670 /* ActivitySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018D232D769133B7CAAB3950 /* ActivitySession.swift */; };
 		46723B71AD8AE1D2C7874366 /* DockWindowCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 083F15E25667A3A36F1B83B6 /* DockWindowCard.swift */; };
 		4676E68B1244A43E9D9D2338 /* PluginSceneDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 666D516DCF87405E24DF523F /* PluginSceneDrawing.swift */; };
@@ -256,6 +257,7 @@
 		5220C2BC9E1E7FDD5E7AAB2E /* ActivityStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4273CD61B6159C0F0D622B9A /* ActivityStore.swift */; };
 		523636CCBDBD4A9A704F6E8F /* Desktop.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0E9E8A21F3C3191D5121D95 /* Desktop.swift */; };
 		5290FC79BCF59304009A9FC1 /* PluginPreviewArtifactModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 202A82F92302766BE7DF9A75 /* PluginPreviewArtifactModels.swift */; };
+		52BDD1A0A97262194F76B0D9 /* DockSweepDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E19EA3695B5843D8514FE38 /* DockSweepDetector.swift */; };
 		53374F1E06FC574DFAEE4B55 /* PreviewDockLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BAE04B75198D4E1889F2B47 /* PreviewDockLayout.swift */; };
 		53569E8D7D4B46C00C4AFD7A /* DesktopSpaceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D86C40A3EBFF8E39221FDD4 /* DesktopSpaceService.swift */; };
 		53ED5E07FAB8928630D07064 /* CoreGraphicsPluginSurfaceRasterizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5687E4FFC1EE7C78466DAFD /* CoreGraphicsPluginSurfaceRasterizer.swift */; };
@@ -264,6 +266,7 @@
 		549DCC5C314E323C70534CF8 /* WorkspacesViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB73E8A8C3255DFB68679B69 /* WorkspacesViewModelTests.swift */; };
 		54DDF8593624E9E922145D1D /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 361DB7D8CBC4DA4C512CA153 /* OnboardingView.swift */; };
 		54FE64D1C4009E34EB8A5F8F /* GridHUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B5080D5E2F74BA0F43ED7A /* GridHUDView.swift */; };
+		5523919FB4776CCD2102A48D /* DockSweepDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E19EA3695B5843D8514FE38 /* DockSweepDetector.swift */; };
 		55D8F9DD7016B5CF0CB99990 /* GridHUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B5080D5E2F74BA0F43ED7A /* GridHUDView.swift */; };
 		56575244DE108ADE8061D996 /* ActivityDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26FF7A1CBC3C8449E826D3CE /* ActivityDataProvider.swift */; };
 		56870FFF792172AB28BDD450 /* PreviewHotspotEdge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD6864555021592CFD750470 /* PreviewHotspotEdge.swift */; };
@@ -408,6 +411,7 @@
 		7BD89AFAC9DE588F75A61327 /* MonitoredAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B863AF7408FCE0FFF4B8F61 /* MonitoredAppTests.swift */; };
 		7C4913DBAAA0E86BBF1C4DEF /* OnlineWeatherPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0697A7E84A7802A57F3CD6B5 /* OnlineWeatherPreferences.swift */; };
 		7C69F2CE54DA3EA2C419C977 /* AllSpacesIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C2BCB63C040B6B4271DD2AE /* AllSpacesIntegrationTests.swift */; };
+		7D7557AD3FC3F8D1826C7B9E /* DockSweepDetectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 545EBE70E23F6CC0594600D3 /* DockSweepDetectorTests.swift */; };
 		7E9426A7BB32D93EF1E833EA /* WindowCloseTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3F2521DF9E20A7D73C0D93 /* WindowCloseTracker.swift */; };
 		7E9CE69DAB37B6BAEC52AFF8 /* PluginOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27E0B946F72A4A25483F7678 /* PluginOverlayView.swift */; };
 		7ED9B3C3FE918EE62FC93E8A /* UsageStatisticsEfficiency.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16828CCD7356764400030E47 /* UsageStatisticsEfficiency.swift */; };
@@ -495,7 +499,6 @@
 		9628D8A3A7F638165A7BEBC3 /* PluginPreviewInspect.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12FCD18D257E0236A9E35CD /* PluginPreviewInspect.swift */; };
 		9674369DE307D851896BAFA6 /* GridOverviewViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3625C420290D7EBD714900B /* GridOverviewViewModel.swift */; };
 		96B4DBEA36A11D8E10226C1B /* PreviewStrategy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41FE731D7B74268B9CB7103E /* PreviewStrategy.swift */; };
-		97CA4085415F0E88015B69B7 /* DockSwitchPacer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4684F489A0D294E3AECF603 /* DockSwitchPacer.swift */; };
 		985F72A917BD390626552003 /* PreviewViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C45482AA66AE027C65FE4527 /* PreviewViewModel.swift */; };
 		98646D7B0B7B561FF7BC4B3A /* PluginScene3DAssetLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0E0F866AFB73ADAB80E005 /* PluginScene3DAssetLoader.swift */; };
 		98912DBB3D0E1F3E1C766D7C /* DockPreviewViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25DE9CF8EE8B52383E73ACA6 /* DockPreviewViewModel.swift */; };
@@ -562,6 +565,7 @@
 		A8B9392309393FCC052E1D6A /* DockWindowCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 083F15E25667A3A36F1B83B6 /* DockWindowCard.swift */; };
 		A8EEC4A9A492608F845A4703 /* MediaBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91D631BA8C2D2EC5F9E644FB /* MediaBridge.swift */; };
 		A8F6F15D5B65DEBAAC3C2C49 /* PluginPreviewArtifactWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 909D983A653B22BAED1D6ECD /* PluginPreviewArtifactWriter.swift */; };
+		A912129F081A1338A257BF5E /* DockGlanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98436922ECE1FB8559440B3B /* DockGlanceTests.swift */; };
 		A9FC1C54D45D761D063FC635 /* DesktopNavigationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2088C6955F53556540DA482 /* DesktopNavigationService.swift */; };
 		AA80615BF3A63D237034475E /* PluginStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B41321ECB86F3D553DD38CE /* PluginStorage.swift */; };
 		AB0F8F079699FB2600C7EAF4 /* WindowMonitorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21ED0E6E01FE67AB823F1195 /* WindowMonitorService.swift */; };
@@ -663,7 +667,6 @@
 		C9328B2E0653ECCC640D203D /* PluginSceneDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 666D516DCF87405E24DF523F /* PluginSceneDrawing.swift */; };
 		C9656B36EE93B0EC2876BCF2 /* WindowCaptureCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A98BCE9526962898B2041E0B /* WindowCaptureCoordinator.swift */; };
 		C9DCCECF99FEF927930768E9 /* PreviewReplicaPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61D2B0343C8D6E0EBC84CEB2 /* PreviewReplicaPanel.swift */; };
-		C9FA60994AD108A20CE19878 /* DockSwitchPacerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88FEF5FC88C40CC8F309612 /* DockSwitchPacerTests.swift */; };
 		CA47465C4163BD54C74C0350 /* StatisticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B90CDD3CDC57FC6BB1E9006 /* StatisticsView.swift */; };
 		CA979A985053D1E44967248B /* DockLayoutSpec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42CAC9414E2434450620AC65 /* DockLayoutSpec.swift */; };
 		CB6EF8EF3E8AC2E6AE77F2F4 /* GridOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEC85ACD01FC0EC15D6EEA3B /* GridOverviewView.swift */; };
@@ -705,6 +708,7 @@
 		D6D5197CA871F27280C2C810 /* DockPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 928118238847176CA5A35D24 /* DockPreviewView.swift */; };
 		D7A42EBAAA10978717EFAB18 /* PluginSurfaceSignature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52F604A728BE0979352A3BCC /* PluginSurfaceSignature.swift */; };
 		D82D26A6CBBBEFFA912D541B /* PluginScene3DDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77A91CCE999D0A60A9BCDB0B /* PluginScene3DDescriptor.swift */; };
+		D8B2373288E8BE293A018FDA /* DockGlanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36D9B8185715FB9E6C799EC4 /* DockGlanceView.swift */; };
 		D9459CFDBE05199D38E26E94 /* DesktopGridPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = E45A98D28A737E5ADEBC79FE /* DesktopGridPalette.swift */; };
 		D97143BE4B910CF9F09FFD95 /* PreferencesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F4A33B1CA3B0E2DCDFA24F9 /* PreferencesViewModel.swift */; };
 		D9E2762D2963FF1281B9E5CE /* GridPrerequisite.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF43C96424F1186FB85B64A4 /* GridPrerequisite.swift */; };
@@ -801,6 +805,7 @@
 		F70A5ED425ED6CB8D25FB8CA /* GridStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAD4FC603068C8580AB5F4C8 /* GridStyle.swift */; };
 		F74D4587FAEEC0AEA8F0F74D /* WindowCloseTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3F2521DF9E20A7D73C0D93 /* WindowCloseTracker.swift */; };
 		F74DB6736CC86B830981F300 /* ActivityApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB0D1ED1743A99EFC3082AB /* ActivityApp.swift */; };
+		F75E1A9B8871B4A634EB97C2 /* DockGlanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36D9B8185715FB9E6C799EC4 /* DockGlanceView.swift */; };
 		F765CFF7B9AC8F57A2F20B2D /* ActivitySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018D232D769133B7CAAB3950 /* ActivitySession.swift */; };
 		F769019FA9B60FAE6ACD3651 /* FourFingerHoldDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82C04C5E54D65BB6F64C7FB1 /* FourFingerHoldDetector.swift */; };
 		F7A1C849D6C3FF209DC667DE /* GridHUDViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B73F30A0116331541AFCCDF /* GridHUDViewModel.swift */; };
@@ -809,7 +814,6 @@
 		F8079C3031A593302C1C4776 /* GlassEffect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85EA686FABD0DA842D0B06C3 /* GlassEffect.swift */; };
 		F827988CCA31EB392CDF3BB5 /* MediaArtworkHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A126E6E59D2829C1CD72E896 /* MediaArtworkHistory.swift */; };
 		F8371AEC5C98A6C139BA9E06 /* ActivityTrackingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CEBBEF2D3A7A324598875C1 /* ActivityTrackingSettings.swift */; };
-		F860A7FE1EC195890F5DFD78 /* DockSwitchPacer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4684F489A0D294E3AECF603 /* DockSwitchPacer.swift */; };
 		F886856C261156BF633FE32A /* en.lproj in Resources */ = {isa = PBXBuildFile; fileRef = 95256075698122B773FCA946 /* en.lproj */; };
 		F890568428257DA5AC6E2DDD /* PreviewWorkerMain.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFFEAAF2B14BA48E1C508472 /* PreviewWorkerMain.swift */; };
 		F8AF92DFD3397AB7409DB58A /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = F8C205C9E515B13A2730047A /* README.md */; };
@@ -925,6 +929,7 @@
 		3575EDA7C8EE65E6C09D459F /* AccessibilityService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityService.swift; sourceTree = "<group>"; };
 		35D0A450EFFA0E9D1E6E6BE4 /* WorkspacesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspacesView.swift; sourceTree = "<group>"; };
 		361DB7D8CBC4DA4C512CA153 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		36D9B8185715FB9E6C799EC4 /* DockGlanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockGlanceView.swift; sourceTree = "<group>"; };
 		37D31B6818E485A06F4AFB59 /* ActivityQueryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityQueryTests.swift; sourceTree = "<group>"; };
 		38C715451509F36E308C282A /* PluginLineChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginLineChart.swift; sourceTree = "<group>"; };
 		38F6B459E688BBC4383E7B69 /* PluginSurfaceDrawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginSurfaceDrawing.swift; sourceTree = "<group>"; };
@@ -960,6 +965,7 @@
 		4B8992FFA7FE4BE724335C0B /* PreviewPanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewPanelTests.swift; sourceTree = "<group>"; };
 		4CEBBEF2D3A7A324598875C1 /* ActivityTrackingSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityTrackingSettings.swift; sourceTree = "<group>"; };
 		4E0E8FE4D53097A66445F548 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		4E19EA3695B5843D8514FE38 /* DockSweepDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockSweepDetector.swift; sourceTree = "<group>"; };
 		4EBACE67D997753BFBCF20AB /* DesktopGridOnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopGridOnboardingView.swift; sourceTree = "<group>"; };
 		4F4A33B1CA3B0E2DCDFA24F9 /* PreferencesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesViewModel.swift; sourceTree = "<group>"; };
 		4FDC98C03EB8FC909365E639 /* PluginRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginRuntime.swift; sourceTree = "<group>"; };
@@ -969,6 +975,7 @@
 		52CF15B606190EAB38614F7C /* PluginPreferencesSection+Management.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PluginPreferencesSection+Management.swift"; sourceTree = "<group>"; };
 		52F604A728BE0979352A3BCC /* PluginSurfaceSignature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginSurfaceSignature.swift; sourceTree = "<group>"; };
 		5332545E0A8AB13853E20BD0 /* PreviewDockHoverLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewDockHoverLogic.swift; sourceTree = "<group>"; };
+		545EBE70E23F6CC0594600D3 /* DockSweepDetectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockSweepDetectorTests.swift; sourceTree = "<group>"; };
 		54CB9A08E9B399F1B3D306AF /* MotionTokensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTokensTests.swift; sourceTree = "<group>"; };
 		56E257EBC8C0FB7879E7D63D /* DockGlassRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockGlassRenderingTests.swift; sourceTree = "<group>"; };
 		56FB8EA60D0B9A1C9EC83B3F /* PluginManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginManifest.swift; sourceTree = "<group>"; };
@@ -1066,6 +1073,7 @@
 		95256075698122B773FCA946 /* en.lproj */ = {isa = PBXFileReference; path = en.lproj; sourceTree = "<group>"; };
 		9581EBECB25E026E748F201A /* InstalledAppsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledAppsService.swift; sourceTree = "<group>"; };
 		95E4E9CD294869A0C0795734 /* GridHUDViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridHUDViewModelTests.swift; sourceTree = "<group>"; };
+		98436922ECE1FB8559440B3B /* DockGlanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockGlanceTests.swift; sourceTree = "<group>"; };
 		98C4D521B2C833E5FA892CEE /* PluginRuntimeVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginRuntimeVisibilityTests.swift; sourceTree = "<group>"; };
 		9A0777FD7DFBA77E60D0E3C1 /* PluginSurfaceRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginSurfaceRendererTests.swift; sourceTree = "<group>"; };
 		9A1FD713D7B152021DB86947 /* OnlineWeatherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineWeatherTests.swift; sourceTree = "<group>"; };
@@ -1144,14 +1152,12 @@
 		D167B2F3323C5CDA2AA5BA0D /* PluginPreviewPackageHasher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginPreviewPackageHasher.swift; sourceTree = "<group>"; };
 		D2C693AEE6A2A0A93B749256 /* GLBPreflightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GLBPreflightTests.swift; sourceTree = "<group>"; };
 		D3441BD19CDCAD63895279D4 /* WindowListScanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowListScanTests.swift; sourceTree = "<group>"; };
-		D4684F489A0D294E3AECF603 /* DockSwitchPacer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockSwitchPacer.swift; sourceTree = "<group>"; };
 		D554167CE0F0AE8B040A45CD /* ThumbnailServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailServiceTests.swift; sourceTree = "<group>"; };
 		D5687E4FFC1EE7C78466DAFD /* CoreGraphicsPluginSurfaceRasterizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreGraphicsPluginSurfaceRasterizer.swift; sourceTree = "<group>"; };
 		D56973FF9FEF1A8CF76DE4AC /* PluginTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginTimelineView.swift; sourceTree = "<group>"; };
 		D58C6926644631DCE1657127 /* WindowSystemIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSystemIdentity.swift; sourceTree = "<group>"; };
 		D5A1C6EA5932105AFE796458 /* TrackpadGestureService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackpadGestureService.swift; sourceTree = "<group>"; };
 		D6F5C7C95324E78B239798F5 /* PluginFixtureFileReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginFixtureFileReader.swift; sourceTree = "<group>"; };
-		D88FEF5FC88C40CC8F309612 /* DockSwitchPacerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockSwitchPacerTests.swift; sourceTree = "<group>"; };
 		D9F8DC259EB73164F40C2B84 /* PluginSurfaceRasterizing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginSurfaceRasterizing.swift; sourceTree = "<group>"; };
 		DA4E007C8703B1F76B550963 /* PluginPreviewNativeDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginPreviewNativeDriver.swift; sourceTree = "<group>"; };
 		DC126ACF76C599D0B4C32B82 /* UsageStatisticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageStatisticsTests.swift; sourceTree = "<group>"; };
@@ -1337,13 +1343,14 @@
 				B4A9F687B26508A8F5DABF84 /* DesktopGridPaletteTests.swift */,
 				4B327F0F758209F4FAF26918 /* DesktopNavigationServiceTests.swift */,
 				BCAA37AFCB4B01F4F1AF1D53 /* DesktopSpaceServiceTests.swift */,
+				98436922ECE1FB8559440B3B /* DockGlanceTests.swift */,
 				56E257EBC8C0FB7879E7D63D /* DockGlassRenderingTests.swift */,
 				693CF0B38A421F3DDF54F3EB /* DockHoverMonitorTests.swift */,
 				D0652E2E1DAFF0BF3D322D2A /* DockInstanceResolverTests.swift */,
 				6C19BAC5C9EF47AC41565D78 /* DockLayoutSpecTests.swift */,
 				58CED393B9343D3736721692 /* DockPreviewPanelRefreshTests.swift */,
 				CD99AD78798255193ECC585B /* DockPreviewRefreshTests.swift */,
-				D88FEF5FC88C40CC8F309612 /* DockSwitchPacerTests.swift */,
+				545EBE70E23F6CC0594600D3 /* DockSweepDetectorTests.swift */,
 				5D3BA644980C96412DADE54F /* EnumsTests.swift */,
 				3AB4907F42A6D8A17408C885 /* ExternalPluginIntegrationTests.swift */,
 				0195C16890BCFB03552CB4E8 /* FourFingerHoldDetectorTests.swift */,
@@ -1568,7 +1575,7 @@
 				8D86C40A3EBFF8E39221FDD4 /* DesktopSpaceService.swift */,
 				8F1BA9BCBF86263E95FA72E5 /* DockHoverMonitor.swift */,
 				EA55EEEEBCF92132F5524DD1 /* DockInstanceResolver.swift */,
-				D4684F489A0D294E3AECF603 /* DockSwitchPacer.swift */,
+				4E19EA3695B5843D8514FE38 /* DockSweepDetector.swift */,
 				B4EDFA7AE8157FF23B85D400 /* GridPrerequisiteService.swift */,
 				9581EBECB25E026E748F201A /* InstalledAppsService.swift */,
 				8074193F76394A790BB5109A /* OnlineWeatherService.swift */,
@@ -1698,6 +1705,7 @@
 				CE11863E615DD1FD4C16DCC8 /* ActivityTrackingPreferencesSection.swift */,
 				4EBACE67D997753BFBCF20AB /* DesktopGridOnboardingView.swift */,
 				E40491F0FA6B4AAD72F179D8 /* DesktopGridPreferencesSection.swift */,
+				36D9B8185715FB9E6C799EC4 /* DockGlanceView.swift */,
 				0D3B2212C05B1658563CA47E /* DockPreviewPanel.swift */,
 				928118238847176CA5A35D24 /* DockPreviewView.swift */,
 				083F15E25667A3A36F1B83B6 /* DockWindowCard.swift */,
@@ -2189,6 +2197,7 @@
 				28C19701D0174BB40290291E /* DesktopGridPreferencesSection.swift in Sources */,
 				A9FC1C54D45D761D063FC635 /* DesktopNavigationService.swift in Sources */,
 				75F7533A98A90DCEB6B1DBD4 /* DesktopSpaceService.swift in Sources */,
+				D8B2373288E8BE293A018FDA /* DockGlanceView.swift in Sources */,
 				B8E6B8F8066A678D23B98E63 /* DockHoverMonitor.swift in Sources */,
 				EE7016783FB2BADABE96C135 /* DockInstanceResolver.swift in Sources */,
 				F7FBB088DFBB266A6F32BD8D /* DockLayoutSpec.swift in Sources */,
@@ -2196,7 +2205,7 @@
 				7179515EDBC5A737419A11FC /* DockPreviewPanel.swift in Sources */,
 				0B5CD85465B9F7B560489DE4 /* DockPreviewView.swift in Sources */,
 				3DB14D02C023B89B142573DB /* DockPreviewViewModel.swift in Sources */,
-				F860A7FE1EC195890F5DFD78 /* DockSwitchPacer.swift in Sources */,
+				52BDD1A0A97262194F76B0D9 /* DockSweepDetector.swift in Sources */,
 				A8B9392309393FCC052E1D6A /* DockWindowCard.swift in Sources */,
 				0C4598868850A98572A2DF89 /* DockWindowPluginCard.swift in Sources */,
 				CD12734B93324C60B8C7FD46 /* FourFingerHoldDetector.swift in Sources */,
@@ -2490,13 +2499,14 @@
 				F1E7E91E4EFD3167DB313986 /* DesktopGridPaletteTests.swift in Sources */,
 				9E2FA5DCDBD20C995796CD33 /* DesktopNavigationServiceTests.swift in Sources */,
 				4F2CDC5321222012203BA669 /* DesktopSpaceServiceTests.swift in Sources */,
+				A912129F081A1338A257BF5E /* DockGlanceTests.swift in Sources */,
 				A4C6BA68425E77517DCE454B /* DockGlassRenderingTests.swift in Sources */,
 				E22A9ABF1ACE2446DE66423C /* DockHoverMonitorTests.swift in Sources */,
 				91DEC8AA5FB0BA4A1895946A /* DockInstanceResolverTests.swift in Sources */,
 				9376AE35E2410FF0499A7FDC /* DockLayoutSpecTests.swift in Sources */,
 				0581FBC3BFF31CB62FBDB5D2 /* DockPreviewPanelRefreshTests.swift in Sources */,
 				F2A2EB753395BD0DA61C7DCC /* DockPreviewRefreshTests.swift in Sources */,
-				C9FA60994AD108A20CE19878 /* DockSwitchPacerTests.swift in Sources */,
+				7D7557AD3FC3F8D1826C7B9E /* DockSweepDetectorTests.swift in Sources */,
 				6CBAA46EEEABA09F7860EC6C /* EnumsTests.swift in Sources */,
 				9C83EB8E1730DD7331B6096D /* ExternalPluginIntegrationTests.swift in Sources */,
 				1260AE175CC5B873AC780E0B /* FourFingerHoldDetectorTests.swift in Sources */,
@@ -2646,6 +2656,7 @@
 				C55AEB7B772F030002AA7883 /* DesktopGridPreferencesSection.swift in Sources */,
 				2E7E7B74B086A1A992F665B0 /* DesktopNavigationService.swift in Sources */,
 				53569E8D7D4B46C00C4AFD7A /* DesktopSpaceService.swift in Sources */,
+				1C47C200E1D299D8761E2BFA /* DockGlanceView.swift in Sources */,
 				4B67EF2CD816CE08700D0563 /* DockHoverMonitor.swift in Sources */,
 				68A8ACBCEA12A00A67F66C93 /* DockInstanceResolver.swift in Sources */,
 				D52ADB0E585D0528D060E20E /* DockLayoutSpec.swift in Sources */,
@@ -2653,7 +2664,7 @@
 				0A57D5226A4A7F96B90A1F28 /* DockPreviewPanel.swift in Sources */,
 				D6D5197CA871F27280C2C810 /* DockPreviewView.swift in Sources */,
 				DFFCCDF6A312197249E28637 /* DockPreviewViewModel.swift in Sources */,
-				1B6794A61B14719E408BBADF /* DockSwitchPacer.swift in Sources */,
+				454EE4DF4DB48AEB9D63CCD3 /* DockSweepDetector.swift in Sources */,
 				46723B71AD8AE1D2C7874366 /* DockWindowCard.swift in Sources */,
 				DDBB2A795A3CB432A5A6FC57 /* DockWindowPluginCard.swift in Sources */,
 				F769019FA9B60FAE6ACD3651 /* FourFingerHoldDetector.swift in Sources */,
@@ -2841,6 +2852,7 @@
 				3FEAE309708FFEB059C49028 /* DesktopGridPreferencesSection.swift in Sources */,
 				43893C8052DAB950A653AB1A /* DesktopNavigationService.swift in Sources */,
 				FA8CE05C208562C034E63421 /* DesktopSpaceService.swift in Sources */,
+				F75E1A9B8871B4A634EB97C2 /* DockGlanceView.swift in Sources */,
 				19D8865CE6B440360F8A8FD1 /* DockHoverMonitor.swift in Sources */,
 				0CC299E1DDD552808F36AADE /* DockInstanceResolver.swift in Sources */,
 				CA979A985053D1E44967248B /* DockLayoutSpec.swift in Sources */,
@@ -2848,7 +2860,7 @@
 				EAF7BF0678660F47B85156FC /* DockPreviewPanel.swift in Sources */,
 				B278A19EDEE93A0CE8443083 /* DockPreviewView.swift in Sources */,
 				98912DBB3D0E1F3E1C766D7C /* DockPreviewViewModel.swift in Sources */,
-				97CA4085415F0E88015B69B7 /* DockSwitchPacer.swift in Sources */,
+				5523919FB4776CCD2102A48D /* DockSweepDetector.swift in Sources */,
 				6F4F532DC6E61D8C5E83C24B /* DockWindowCard.swift in Sources */,
 				A1A10014342E82A782CB2D28 /* DockWindowPluginCard.swift in Sources */,
 				DE4BEE291B4426104C25BE8A /* FourFingerHoldDetector.swift in Sources */,

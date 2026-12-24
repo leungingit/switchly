@@ -32,6 +32,10 @@ class DockPreviewPanel: NSPanel {
     private var isPresentationScheduled = false
     private var presentationCancellable: AnyCancellable?
     private var layoutTarget: NSRect?
+    private let glanceView = DockGlanceView()
+    /// 速览对应的完整展示请求，指针停下后执行；非空表示正在显示速览。
+    private var pendingFullPresentation: (() -> Void)?
+    private var glanceSize: CGSize = .zero
 
     init(viewModel: DockPreviewViewModel,
          statisticsService: UsageStatisticsServiceProtocol,
@@ -68,8 +72,13 @@ class DockPreviewPanel: NSPanel {
         self.standardWindowButton(.zoomButton)?.isHidden = true
 
         let hostingView = NSHostingView(rootView: DockPreviewView(viewModel: viewModel))
-        hostingView.autoresizingMask = [.width, .height]
-        self.contentView = hostingView
+        let container = NSView(frame: contentRect)
+        for view in [hostingView, glanceView] {
+            view.frame = container.bounds
+            view.autoresizingMask = [.width, .height]
+            container.addSubview(view)
+        }
+        self.contentView = container
         applyRoundedCorners()
 
         setupKeyHandling()
@@ -106,7 +115,8 @@ class DockPreviewPanel: NSPanel {
             .removeDuplicates()
             .debounce(for: .zero, scheduler: DispatchQueue.main)
             .sink { [weak self] size in
-                guard let self, self.isVisible, self.viewModel.isPanelVisible, !self.isPresentationScheduled else { return }
+                guard let self, self.isVisible, self.viewModel.isPanelVisible,
+                      !self.isPresentationScheduled, !self.viewModel.isGlancing else { return }
                 // Content width changed while visible (icon switch, or the
                 // window list refreshed): spring to the new frame.
                 // @Published 在赋值前通知，使用发布值，不能重读到旧尺寸后误判为重复。
@@ -141,7 +151,15 @@ class DockPreviewPanel: NSPanel {
               bundleURL: URL? = nil,
               originalBundleURL: URL? = nil,
               target: DockWindowTarget = .product,
+              glance: Bool = false,
               completion: (() -> Void)? = nil) {
+        if glance, isVisible, !isDismissing {
+            showGlance(forApp: appName, aboveIconFrame: iconFrame, bundleURL: bundleURL,
+                       originalBundleURL: originalBundleURL, target: target)
+            completion?()
+            return
+        }
+        pendingFullPresentation = nil
         currentIconFrame = iconFrame
         presentationRevision += 1
         let revision = presentationRevision
@@ -149,6 +167,7 @@ class DockPreviewPanel: NSPanel {
         presentationCancellable?.cancel()
         updateSizingArea()
         viewModel.showPanel(forApp: appName, bundleURL: bundleURL, originalBundleURL: originalBundleURL, target: target)
+        glanceView.handOff()
         guard presentationRevision == revision else { return }
         // 慢查询最多延后首次展示 250 ms。未复核的窗口组由服务暂缓发布。
         presentationCancellable = viewModel.$isResolvingWindowOverlays
@@ -162,6 +181,67 @@ class DockPreviewPanel: NSPanel {
                 self.presentPreparedPreview(appName: appName, bundleURL: bundleURL)
                 completion?()
             }
+    }
+
+    /// 快速滑过 Dock 时的第一步：立即换成已有内容，面板只平移。
+    ///
+    /// 不做尺寸动画：逐帧改变尺寸会让整个界面每帧重新布局和重绘，是滑动时最大的
+    /// 开销；平移由窗口服务器完成，几乎没有成本。
+    private func showGlance(forApp appName: String, aboveIconFrame iconFrame: CGRect, bundleURL: URL?,
+                            originalBundleURL: URL?, target: DockWindowTarget) {
+        currentIconFrame = iconFrame
+        presentationRevision += 1
+        presentationCancellable?.cancel()
+        presentationCancellable = nil
+        isPresentationScheduled = false
+        generation += 1
+        pendingFullPresentation = { [weak self] in
+            guard let self else { return }
+            // 停留期间 Dock 放大可能移动了图标，以最新位置为准。
+            self.show(forApp: appName, aboveIconFrame: self.currentIconFrame, bundleURL: bundleURL,
+                      originalBundleURL: originalBundleURL, target: target)
+        }
+
+        let area = Self.currentScreenGeometry().map { DockPanelMetrics.sizingArea(iconSize: iconFrame.size, on: $0) }
+        let content = viewModel.glanceContent(forApp: appName, bundleURL: bundleURL, originalBundleURL: originalBundleURL,
+                                              target: target, sizingArea: area)
+        if !viewModel.isGlancing {
+            viewModel.beginGlance()
+            // 完整内容已撤下，不再替上一个应用定时截图；补全后重新登记。
+            ThumbnailService.shared.clearRefreshInterest(owner: self)
+        }
+        glanceView.show(content)
+        glanceSize = content.size
+        glide()
+    }
+
+    /// 第二步：指针停在当前图标上，换成完整预览。
+    func settle() {
+        guard isVisible, !isDismissing, let present = pendingFullPresentation else { return }
+        present()
+    }
+
+    private func glide() {
+        let target = frameForCurrentContent(size: glanceSize)
+        guard layoutTarget != target else { return }
+        layoutTarget = target
+        if frame.size != target.size {
+            setFrame(Self.resizedInPlace(frame, toSizeOf: target), display: false)
+        }
+        Motion.movePanel(self, to: target, duration: MotionTokens.morphDuration)
+    }
+
+    /// 原地换成目标尺寸：贴着 Dock 的一边不动，沿 Dock 方向保持中心。
+    static func resizedInPlace(_ frame: NSRect, toSizeOf target: NSRect) -> NSRect {
+        var result = NSRect(x: frame.midX - target.width / 2, y: frame.midY - target.height / 2,
+                            width: target.width, height: target.height)
+        if frame.minX == target.minX {
+            result.origin.x = target.minX
+        } else if frame.maxX == target.maxX {
+            result.origin.x = target.maxX - target.width
+        }
+        if frame.minY == target.minY { result.origin.y = target.minY }
+        return result
     }
 
     private func presentPreparedPreview(appName: String, bundleURL: URL?) {
@@ -202,6 +282,10 @@ class DockPreviewPanel: NSPanel {
         let edge = DockEdge(orientation: UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation"))
         guard !DockPanelMetrics.sameAnchor(frame, currentIconFrame, edge: edge) else { return }
         currentIconFrame = frame
+        if pendingFullPresentation != nil {
+            if isVisible, !isDismissing { glide() }
+            return
+        }
         updateSizingArea()
         guard isVisible, !isDismissing, !isPresentationScheduled else { return }
         moveToContentFrame()
@@ -242,6 +326,7 @@ class DockPreviewPanel: NSPanel {
 
     func hide() {
         layoutTarget = nil
+        pendingFullPresentation = nil
         presentationRevision += 1
         isPresentationScheduled = false
         presentationCancellable?.cancel()
@@ -265,6 +350,7 @@ class DockPreviewPanel: NSPanel {
             }
             ThumbnailService.shared.clearRefreshInterest(owner: self)
             self.orderOut(nil)
+            self.glanceView.dismiss()
             self.alphaValue = 1
             self.isDismissing = false
         }
@@ -297,6 +383,8 @@ class DockPreviewPanel: NSPanel {
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
+        // 速览时完整内容还是上一个应用的，先补全再响应选择。
+        if event.keyCode != 53 { settle() }
         switch event.keyCode {
         case 53: // Escape
             hide()

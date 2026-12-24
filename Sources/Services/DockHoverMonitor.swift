@@ -176,9 +176,9 @@ class DockHoverMonitor {
     private var pollTimer: Timer?
     private var showDelayTimer: Timer?
     private var hideTimer: Timer?
-    /// 快速滑过 Dock 时推迟的内容切换；存在时面板仍显示上一个应用。
-    private var switchTimer: Timer?
-    private var switchPacer = DockSwitchPacer()
+    /// 速览之后等待补全完整内容。
+    private var settleTimer: Timer?
+    private var sweepDetector = DockSweepDetector()
     private var isShowing = false
     /// True from the moment `showPreview()` claims the panel until
     /// `DockPreviewPanel.show` has actually ordered it on screen.
@@ -295,7 +295,7 @@ class DockHoverMonitor {
         showDelayTimer = nil
         hideTimer?.invalidate()
         hideTimer = nil
-        cancelPendingSwitch()
+        cancelSettle()
         if isPresentationPending { DockPreviewPanel.shared.hide() }
         isShowing = false
         isPresentationPending = false
@@ -356,7 +356,7 @@ class DockHoverMonitor {
                                      panelVisible: DockPreviewPanel.shared.isVisible) {
             AppLogger.info("DockHoverMonitor state desync detected: isShowing=true but panel not visible. Resetting state.")
             isShowing = false
-            cancelPendingSwitch()
+            cancelSettle()
             currentIcon = nil
             lastProcessedLocation = nil
             showDelayTimer?.invalidate()
@@ -424,9 +424,11 @@ class DockHoverMonitor {
                     showDelayTimer?.invalidate()
                     showDelayTimer = nil
                     currentIcon = icon
-                    if let bundleURL = icon.bundleURL { prewarmPluginEngine(bundleURL) }
                     if transition == .switchImmediately {
-                        scheduleSwitch(at: timestamp)
+                        switchToCurrentIcon(at: timestamp)
+                    } else if let bundleURL = icon.bundleURL {
+                        // 只利用首次悬停的等待时间；滑过的图标大多不会加载插件。
+                        prewarmPluginEngine(bundleURL)
                     }
                 } else {
                     // 放大动画会在指针不动时改变同一图标的中心与高度；保留延时，只更新锚点。
@@ -435,8 +437,7 @@ class DockHoverMonitor {
                         layoutSettlingUntil = max(layoutSettlingUntil, timestamp.addingTimeInterval(2 * dockIconCacheInterval))
                     }
                     currentIcon = icon
-                    // 等待切换期间面板还是上一个应用的内容，不能先移到新图标上。
-                    if isShowing, switchTimer == nil {
+                    if isShowing {
                         DockPreviewPanel.shared.updateAnchorFrame(icon.frame)
                     }
                 }
@@ -477,7 +478,11 @@ class DockHoverMonitor {
                 }
             }
         }
-        // If inPanel but not inDockArea, nothing to do - the panel stays visible.
+        // 指针从 Dock 移进面板，准备点击：立即补全，不等停留计时。
+        if inPanel, !inDockArea, settleTimer != nil {
+            cancelSettle()
+            DockPreviewPanel.shared.settle()
+        }
     }
 
     /// Checks whether the cursor is within the preview panel's frame.
@@ -824,42 +829,33 @@ class DockHoverMonitor {
         present(icon, target: target)
     }
 
-    /// 预览已显示时换到 `currentIcon`；快速滑过的图标只保留最后一个。
-    private func scheduleSwitch(at time: Date) {
-        switchTimer?.invalidate()
-        switchTimer = nil
-        let delay = switchPacer.delayForIconChange(at: time)
-        guard delay > 0 else {
-            switchToCurrentIcon()
-            return
-        }
-        switchTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
-            self?.switchToCurrentIcon()
-        }
-    }
-
-    private func switchToCurrentIcon() {
-        switchTimer = nil
+    /// 预览已显示时换到 `currentIcon`。滑过的图标先给速览，停留后再补全。
+    private func switchToCurrentIcon(at time: Date) {
         guard isShowing, let icon = currentIcon else { return }
-        AppLogger.info("Dock hover switched app. appName=\(icon.appName), bundleURL=\(icon.bundleURL?.path ?? "nil")")
-        present(icon)
+        let glance = sweepDetector.isPassing(at: time)
+        AppLogger.info("Dock hover switched app. appName=\(icon.appName), bundleURL=\(icon.bundleURL?.path ?? "nil"), glance=\(glance)")
+        present(icon, glance: glance)
+        guard glance else { return }
+        settleTimer = Timer.scheduledTimer(withTimeInterval: DockSweepDetector.settleDelay, repeats: false) { [weak self] _ in
+            self?.settleTimer = nil
+            DockPreviewPanel.shared.settle()
+        }
     }
 
-    private func cancelPendingSwitch() {
-        switchTimer?.invalidate()
-        switchTimer = nil
-        switchPacer.reset()
+    private func cancelSettle() {
+        settleTimer?.invalidate()
+        settleTimer = nil
+        sweepDetector.reset()
     }
 
-    private func present(_ icon: DockIconInfo, target resolvedTarget: DockWindowTarget? = nil) {
+    private func present(_ icon: DockIconInfo, target resolvedTarget: DockWindowTarget? = nil, glance: Bool = false) {
         let target = resolvedTarget ?? windowTarget(for: icon)
         displayedTarget = target
-        switchTimer?.invalidate()
-        switchTimer = nil
-        switchPacer.didPresent()
+        settleTimer?.invalidate()
+        settleTimer = nil
         isPresentationPending = true
         DockPreviewPanel.shared.show(forApp: icon.appName, aboveIconFrame: icon.frame, bundleURL: icon.bundleURL,
-                                     originalBundleURL: icon.originalBundleURL, target: target) { [weak self] in
+                                     originalBundleURL: icon.originalBundleURL, target: target, glance: glance) { [weak self] in
             self?.isPresentationPending = false
         }
     }
@@ -877,7 +873,7 @@ class DockHoverMonitor {
         // staying up forever.
         guard isShowing || DockPreviewPanel.shared.isVisible else { return }
         isShowing = false
-        cancelPendingSwitch()
+        cancelSettle()
         isPresentationPending = false
         currentIcon = nil
         displayedTarget = nil

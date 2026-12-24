@@ -28,6 +28,8 @@ protocol WindowMonitorServiceProtocol {
     func getWindows(for app: MonitoredApp) -> [WindowInfo]
     func windows(ownedBy bundleURL: URL) -> [WindowInfo]
     func windows(ownedByPID pid: pid_t) -> [WindowInfo]
+    /// 只用已有结果和一次轻量的屏上窗口查询，不启动后台扫描。
+    func knownDockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot
     func dockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot
     func getVisibleWindowCount(for bundleIdentifier: String) -> Int
     func filterWindows(_ windows: [WindowInfo], by strategy: PreviewStrategy) -> [WindowInfo]
@@ -44,6 +46,10 @@ extension WindowMonitorServiceProtocol {
     func dockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot {
         let windows = productRoot.map { self.windows(ownedBy: $0) } ?? self.windows(ownedByPID: fallbackPID)
         return DockWindowSnapshot(windows: windows)
+    }
+
+    func knownDockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot {
+        dockWindows(ownedBy: productRoot, fallbackPID: fallbackPID)
     }
     /// 在同一份窗口快照中匹配应用，避免每个应用都重新枚举系统窗口。
     func filterWindows(_ windows: [WindowInfo], for bundleIdentifier: String, appName: String?) -> [WindowInfo] {
@@ -178,9 +184,15 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         loadWindows(ownedBy: productRoot, ownerPID: productRoot == nil ? fallbackPID : nil, deferUnverifiedOverlays: true)
     }
 
+    func knownDockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot {
+        loadWindows(ownedBy: productRoot, ownerPID: productRoot == nil ? fallbackPID : nil,
+                    deferUnverifiedOverlays: true, startsDiscovery: false)
+    }
+
     /// Dock 只为目标处理窗口归属和 AX 去重。
     private func loadWindows(ownedBy productRoot: URL?, ownerPID: pid_t? = nil,
-                             deferUnverifiedOverlays: Bool = false) -> DockWindowSnapshot {
+                             deferUnverifiedOverlays: Bool = false,
+                             startsDiscovery: Bool = true) -> DockWindowSnapshot {
         let onScreen = getOnScreenWindows()
         let ownerPIDs: Set<pid_t>?
         if let ownerPID {
@@ -193,7 +205,8 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
             ownerPIDs = nil
         }
         let owned = onScreen.filter { ownerPIDs?.contains($0.ownerPID) ?? true }
-        let cached = getAccessibilityWindowsCached(excluding: Set(owned.map(\.id)), ownedBy: ownerPIDs)
+        let cached = getAccessibilityWindowsCached(excluding: Set(owned.map(\.id)), ownedBy: ownerPIDs,
+                                                  startsDiscovery: startsDiscovery)
         let (visible, accessibilityWindows) = closeTracker.visibleWindows(onScreen: owned, cached: cached)
         let onScreenIDs = Set(visible.map(\.id))
         let windows = visible + accessibilityWindows
@@ -250,10 +263,11 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         return windows
     }
 
-    private func getAccessibilityWindowsCached(excluding existingWindowIDs: Set<CGWindowID>, ownedBy ownerPIDs: Set<pid_t>?) -> [WindowInfo] {
+    private func getAccessibilityWindowsCached(excluding existingWindowIDs: Set<CGWindowID>, ownedBy ownerPIDs: Set<pid_t>?,
+                                               startsDiscovery: Bool) -> [WindowInfo] {
         // AX 逐应用枚举可能超时，放到专用串行队列；不以全局时间预算静默漏掉后面的应用。
         guard !isWindowDiscoveryLimited else { return [] }
-        if !isEnumeratingWindows,
+        if startsDiscovery, !isEnumeratingWindows,
            accessibilityWindowsCache.map({ Date().timeIntervalSince($0.date) >= Self.accessibilityCacheTTL }) ?? true {
             isEnumeratingWindows = true
             let progress = Progress(totalUnitCount: 1)
