@@ -155,12 +155,28 @@ class ThumbnailService: ThumbnailServiceProtocol {
     /// the failure cooldown, capped by `maxFailureCooldown`.
     private var timeoutStrikes: [ThumbnailCacheKey: Int] = [:]
 
+    /// 连续截图失败的窗口，供后台重试逐次拉长间隔。
+    ///
+    /// 与 `failedUntil` 分开：后者也约束用户主动打开面板时的截图，必须保持短间隔，
+    /// 否则窗口恢复正常后用户仍会被挡住。这里只约束没有用户在等的后台重试；
+    /// 之前永远截不出内容的窗口会每十几秒完整重试一次，空闲时也持续占用 CPU。
+    /// 归属或标题变化说明内容可能已更新，不再沿用旧的间隔。
+    private struct BackgroundBackoff {
+        let ownerPID: Int32
+        let title: String
+        var strikes: Int
+        var failedAt: Date
+    }
+    private var backgroundBackoff: [ThumbnailCacheKey: BackgroundBackoff] = [:]
+
     private let budgets: [ThumbnailTier: TierBudget]
 
     private let cacheExpiration: TimeInterval = 60.0
     private let failureCooldown: TimeInterval = 8.0
     /// Ceiling for the escalating timeout cooldown — see `timeoutStrikes`.
     private let maxFailureCooldown: TimeInterval = 600.0
+    /// 面板可见时后台重试的间隔上限：用户正看着卡片，窗口恢复后应较快更新。
+    private let maxVisibleRetryDelay: TimeInterval = 64.0
 
     /// Interval at which the auto-refresh timer scans cached entries and
     /// re-captures windows that are not in-flight or in failure cooldown.
@@ -286,7 +302,7 @@ class ThumbnailService: ThumbnailServiceProtocol {
             markFinished(key)
             return captured.image
         } catch {
-            markFailed(key, error: error)
+            markFailed(key, window: window, error: error)
             markFinished(key)
             throw error
         }
@@ -492,7 +508,9 @@ class ThumbnailService: ThumbnailServiceProtocol {
     /// 有缓存的窗口由打开面板时的按需路径和可见面板的定时刷新维护，这里不重复抓取。
     func preheatUncachedThumbnails(for windows: [WindowInfo], size: CGSize, reason: String) {
         let missing = windows.filter {
-            getCachedThumbnail(for: $0, tier: .grid) == nil && !failedRecently(for: $0, tier: .grid)
+            getCachedThumbnail(for: $0, tier: .grid) == nil
+                && !failedRecently(for: $0, tier: .grid)
+                && backgroundRetryDelayRemaining(for: $0, tier: .grid, limit: maxFailureCooldown) <= 0
         }
         guard !missing.isEmpty else { return }
         Task { [weak self] in
@@ -649,7 +667,8 @@ class ThumbnailService: ThumbnailServiceProtocol {
             }
 
             for windowID in interested {
-                guard let window = windowInfo(forRefresh: windowID) else {
+                guard let window = windowInfo(forRefresh: windowID),
+                      backgroundRetryDelayRemaining(for: window, tier: tier, limit: maxVisibleRetryDelay) <= 0 else {
                     continue
                 }
                 guard claimPreheat(windowID: windowID, tier: tier) else {
@@ -755,6 +774,7 @@ class ThumbnailService: ThumbnailServiceProtocol {
         if persist {
             failedUntil.removeValue(forKey: key)
             timeoutStrikes.removeValue(forKey: key)
+            backgroundBackoff.removeValue(forKey: key)
         }
         cache.setObject(image, forKey: key)
         evictIfNeededLocked(tier: key.tier)
@@ -871,7 +891,7 @@ class ThumbnailService: ThumbnailServiceProtocol {
     /// does. Lets a test lock down the contract the views rely on — a window
     /// that cannot be captured reports failure instead of re-arming a spinner.
     func markFailedForTesting(window: WindowInfo, tier: ThumbnailTier, error: Error = ThumbnailError.captureFailed) {
-        markFailed(ThumbnailCacheKey(window.id, tier), error: error)
+        markFailed(ThumbnailCacheKey(window.id, tier), window: window, error: error)
     }
 
     /// Test seam: number of entries currently under a given tier. Lets a test
@@ -910,6 +930,13 @@ class ThumbnailService: ThumbnailServiceProtocol {
             return 0
         }
         return max(0, blockedUntil.timeIntervalSinceNow)
+    }
+
+    /// Test seam: seconds until background retries resume for a window.
+    func backgroundRetryDelayForTesting(window: WindowInfo, tier: ThumbnailTier, panelVisible: Bool) -> TimeInterval {
+        backgroundRetryDelayRemaining(
+            for: window, tier: tier, limit: panelVisible ? maxVisibleRetryDelay : maxFailureCooldown
+        )
     }
 
     // MARK: - Capture helpers
@@ -960,6 +987,9 @@ class ThumbnailService: ThumbnailServiceProtocol {
         let ranked = windowMeta.sorted { $0.value.recordedAt < $1.value.recordedAt }
         for (id, _) in ranked.prefix(windowMeta.count - 192) {
             windowMeta.removeValue(forKey: id)
+            for tier in ThumbnailTier.allCases {
+                backgroundBackoff.removeValue(forKey: ThumbnailCacheKey(id, tier))
+            }
         }
     }
 
@@ -979,6 +1009,20 @@ class ThumbnailService: ThumbnailServiceProtocol {
             return false
         }
         return blockedUntil > Date()
+    }
+
+    /// 距离允许后台再次尝试该窗口还剩多少秒，0 表示可以重试。
+    private func backgroundRetryDelayRemaining(
+        for window: WindowInfo, tier: ThumbnailTier, limit: TimeInterval
+    ) -> TimeInterval {
+        lock.lock()
+        let backoff = backgroundBackoff[ThumbnailCacheKey(window.id, tier)]
+        lock.unlock()
+        guard let backoff, backoff.ownerPID == window.ownerPID, backoff.title == window.windowTitle else {
+            return 0
+        }
+        let delay = min(failureCooldown * pow(2, Double(backoff.strikes - 1)), limit)
+        return max(0, delay - Date().timeIntervalSince(backoff.failedAt))
     }
 
     /// Backing scale used to turn a point request into bitmap pixels.
@@ -1214,9 +1258,10 @@ class ThumbnailService: ThumbnailServiceProtocol {
     /// timed-out attempt has already leaked the global-queue thread it ran
     /// on — an unthrottled retry loop against a hung window server call
     /// accumulates threads until the process runs out of them.
-    private func markFailed(_ key: ThumbnailCacheKey, error: Error) {
+    private func markFailed(_ key: ThumbnailCacheKey, window: WindowInfo, error: Error) {
         lock.lock()
         defer { lock.unlock() }
+        recordBackgroundBackoffLocked(key, window: window, error: error)
         let cooldown: TimeInterval
         if let thumbnailError = error as? ThumbnailError,
            case .captureTimedOut = thumbnailError {
@@ -1228,6 +1273,21 @@ class ThumbnailService: ThumbnailServiceProtocol {
         }
 
         failedUntil[key] = Date().addingTimeInterval(cooldown)
+    }
+
+    /// 权限缺失和任务取消与窗口内容无关，不累计：授权后应立即恢复。
+    /// Caller must hold `lock`.
+    private func recordBackgroundBackoffLocked(_ key: ThumbnailCacheKey, window: WindowInfo, error: Error) {
+        if error is CancellationError { return }
+        if case .screenCapturePermissionDenied? = error as? ThumbnailError { return }
+        let previous = backgroundBackoff[key]
+        let sameContent = previous?.ownerPID == window.ownerPID && previous?.title == window.windowTitle
+        backgroundBackoff[key] = BackgroundBackoff(
+            ownerPID: window.ownerPID,
+            title: window.windowTitle,
+            strikes: sameContent ? (previous?.strikes ?? 0) + 1 : 1,
+            failedAt: Date()
+        )
     }
 
     // MARK: - Capture admission
@@ -1276,7 +1336,7 @@ class ThumbnailService: ThumbnailServiceProtocol {
             store(captured.image, key: key, window: window, pixelSize: captured.pixelSize, animated: animated)
             AppLogger.verbose("Preheated thumbnail. reason=\(reason), \(key.description)")
         } catch {
-            markFailed(key, error: error)
+            markFailed(key, window: window, error: error)
             AppLogger.throttledWarning(
                 key: "preheat:\(key.description)",
                 "Failed to preheat thumbnail. reason=\(reason), \(key.description), error=\(error)"

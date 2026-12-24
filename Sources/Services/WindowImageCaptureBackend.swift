@@ -29,12 +29,7 @@ final class WindowImageCaptureBackend: WindowImageCapturing {
     func captureSCK(windowID: CGWindowID, pid: Int32, pixelSize: CGSize?, timeout: TimeInterval) async throws -> CGImage {
         guard #available(macOS 14.0, *) else { throw WindowCaptureFailure.windowUnavailable }
         return try await pool.runCancellable(timeout: timeout) { isActive, done in
-            let receive: @Sendable (SCShareableContent?, Error?) -> Void = { content, error in
-                guard isActive() else { done(.failure(CancellationError())); return }
-                guard let content else { done(.failure(error ?? WindowCaptureFailure.captureFailed)); return }
-                guard let window = content.windows.first(where: { $0.windowID == windowID && $0.owningApplication?.processID == pid }) else {
-                    done(.failure(WindowCaptureFailure.windowGone)); return
-                }
+            @Sendable func capture(_ window: SCWindow) {
                 let filter = SCContentFilter(desktopIndependentWindow: window)
                 let native = CGSize(width: filter.contentRect.width * CGFloat(filter.pointPixelScale),
                                     height: filter.contentRect.height * CGFloat(filter.pointPixelScale))
@@ -54,13 +49,41 @@ final class WindowImageCaptureBackend: WindowImageCapturing {
                     else { done(.failure(error ?? WindowCaptureFailure.captureFailed)) }
                 }
             }
+            @Sendable func findWindow(in content: SCShareableContent?, error: Error?, orElse notFound: () -> Void) {
+                guard isActive() else { done(.failure(CancellationError())); return }
+                guard let content else { done(.failure(error ?? WindowCaptureFailure.captureFailed)); return }
+                guard let window = content.windows.first(where: { $0.windowID == windowID && $0.owningApplication?.processID == pid }) else {
+                    notFound(); return
+                }
+                capture(window)
+            }
+            @Sendable func searchAllWindows() {
+                SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { content, error in
+                    findWindow(in: content, error: error) { done(.failure(WindowCaptureFailure.windowGone)) }
+                }
+            }
             if #available(macOS 14.4, *), pid == getpid() {
-                SCShareableContent.getCurrentProcessShareableContent(completionHandler: receive)
+                SCShareableContent.getCurrentProcessShareableContent { content, error in
+                    findWindow(in: content, error: error) { done(.failure(WindowCaptureFailure.windowGone)) }
+                }
+            } else if Self.isOnScreen(windowID) {
+                // 系统会为列表里的每个窗口逐个查询所属应用。离屏窗口可能累积到上万个，
+                // 全量列表要数秒并必然超时，所以屏上窗口只列屏上窗口；期间离屏才退回全量。
+                SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { content, error in
+                    findWindow(in: content, error: error, orElse: searchAllWindows)
+                }
             } else {
-                SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false, completionHandler: receive)
+                searchAllWindows()
             }
         }
     }
+
+    /// 只查询一个窗口，成本与系统窗口总数无关。
+    static func isOnScreen(_ windowID: CGWindowID) -> Bool {
+        let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID) as? [[String: Any]]
+        return info?.first?[kCGWindowIsOnscreen as String] as? Bool ?? false
+    }
+
     /// Detects captures whose content is essentially uniform (blank white,
     /// blank black, or fully transparent) — e.g. an app window whose backing
     /// store has not been rendered yet. Downsampled luminance variance check.
@@ -71,26 +94,36 @@ final class WindowImageCaptureBackend: WindowImageCapturing {
 
         let sampleWidth = min(32, width)
         let sampleHeight = min(32, height)
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        var buffer = [UInt8](repeating: 0, count: sampleWidth * sampleHeight * 4)
-        guard let context = CGContext(
-            data: &buffer,
-            width: sampleWidth,
-            height: sampleHeight,
-            bitsPerComponent: 8,
-            bytesPerRow: sampleWidth * 4,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
+        func makeContext(_ colorSpace: CGColorSpace) -> CGContext? {
+            CGContext(
+                data: nil,
+                width: sampleWidth,
+                height: sampleHeight,
+                bitsPerComponent: 8,
+                bytesPerRow: sampleWidth * 4,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        }
+        // 沿用图片自身的 RGB 色彩空间，避免为 32×32 的采样转换整张原图的颜色。
+        // 插值质量不能降低：点采样会把空白窗口误判为有内容。
+        let native = image.colorSpace.flatMap { $0.model == .rgb ? makeContext($0) : nil }
+        guard let context = native ?? makeContext(CGColorSpaceCreateDeviceRGB()),
+              let data = context.data else {
             return true
         }
+        // `data` 归 context 所有，读完之前不能让 ARC 提前释放它。
+        defer { withExtendedLifetime(context) {} }
+        context.clear(CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: sampleWidth, height: sampleHeight))
 
+        let byteCount = sampleWidth * sampleHeight * 4
+        let buffer = data.bindMemory(to: UInt8.self, capacity: byteCount)
         var sum: Int = 0
         var sumSquared: Int = 0
         var count = 0
-        for index in stride(from: 0, to: buffer.count, by: 4) {
+        for index in stride(from: 0, to: byteCount, by: 4) {
             let alpha = Int(buffer[index + 3])
             guard alpha >= 16 else { continue }
             let luminance = (Int(buffer[index]) + Int(buffer[index + 1]) + Int(buffer[index + 2])) / 3

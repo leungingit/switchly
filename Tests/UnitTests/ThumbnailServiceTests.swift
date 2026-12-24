@@ -540,6 +540,60 @@ final class ThumbnailCacheTests: XCTestCase {
         XCTAssertLessThanOrEqual(reset, 9, "success must reset the strike counter")
     }
 
+    // MARK: - 4c. 后台重试退避
+
+    /// 一直截出空白的窗口不能按固定间隔重试，否则空闲时也会持续占用 CPU。
+    func testRepeatedBlankCapturesStretchBackgroundRetries() {
+        let service = ThumbnailService()
+        let window = makeWindow(id: 710)
+
+        service.markFailedForTesting(window: window, tier: .grid, error: ThumbnailError.blankCapture)
+        XCTAssertLessThanOrEqual(service.backgroundRetryDelayForTesting(window: window, tier: .grid, panelVisible: false), 8)
+        service.markFailedForTesting(window: window, tier: .grid, error: ThumbnailError.blankCapture)
+        XCTAssertGreaterThan(service.backgroundRetryDelayForTesting(window: window, tier: .grid, panelVisible: false), 15)
+
+        for _ in 0..<2000 {
+            service.markFailedForTesting(window: window, tier: .grid, error: ThumbnailError.blankCapture)
+        }
+        let idle = service.backgroundRetryDelayForTesting(window: window, tier: .grid, panelVisible: false)
+        XCTAssertGreaterThan(idle, 590)
+        XCTAssertLessThanOrEqual(idle, 600)
+        let visible = service.backgroundRetryDelayForTesting(window: window, tier: .grid, panelVisible: true)
+        XCTAssertGreaterThan(visible, 60)
+        XCTAssertLessThanOrEqual(visible, 64)
+        // 用户主动打开面板走这条冷却，必须保持短间隔。
+        XCTAssertLessThanOrEqual(service.failureCooldownRemainingForTesting(window: window, tier: .grid), 8)
+    }
+
+    func testBackgroundBackoffResetsWhenTheWindowChangesOrRecovers() {
+        let service = ThumbnailService()
+        let window = makeWindow(id: 711)
+        let retitled = makeWindow(id: 711, title: "Loaded")
+        let recycled = makeWindow(id: 711, pid: 2000)
+        for _ in 0..<5 {
+            service.markFailedForTesting(window: window, tier: .grid, error: ThumbnailError.blankCapture)
+        }
+        XCTAssertEqual(service.backgroundRetryDelayForTesting(window: retitled, tier: .grid, panelVisible: false), 0)
+        XCTAssertEqual(service.backgroundRetryDelayForTesting(window: recycled, tier: .grid, panelVisible: false), 0)
+        XCTAssertEqual(service.backgroundRetryDelayForTesting(window: window, tier: .native, panelVisible: false), 0)
+
+        service.markFailedForTesting(window: retitled, tier: .grid, error: ThumbnailError.blankCapture)
+        XCTAssertLessThanOrEqual(service.backgroundRetryDelayForTesting(window: retitled, tier: .grid, panelVisible: false), 8)
+
+        service.storeEntryForTesting(window: retitled, tier: .grid, pixelSize: CGSize(width: 4, height: 4))
+        XCTAssertEqual(service.backgroundRetryDelayForTesting(window: retitled, tier: .grid, panelVisible: false), 0)
+    }
+
+    func testPermissionDenialAndCancellationDoNotStretchBackgroundRetries() {
+        let service = ThumbnailService()
+        let window = makeWindow(id: 712)
+        for _ in 0..<5 {
+            service.markFailedForTesting(window: window, tier: .grid, error: ThumbnailError.screenCapturePermissionDenied)
+            service.markFailedForTesting(window: window, tier: .grid, error: CancellationError())
+        }
+        XCTAssertEqual(service.backgroundRetryDelayForTesting(window: window, tier: .grid, panelVisible: false), 0)
+    }
+
     // MARK: - 4d. Owner-scoped refresh interest
 
     /// Refresh interest is merged across every registered surface: the preview

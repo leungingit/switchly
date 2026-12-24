@@ -28,6 +28,8 @@ protocol WindowMonitorServiceProtocol {
     func getWindows(for app: MonitoredApp) -> [WindowInfo]
     func windows(ownedBy bundleURL: URL) -> [WindowInfo]
     func windows(ownedByPID pid: pid_t) -> [WindowInfo]
+    /// 只用已有结果和一次轻量的屏上窗口查询，不启动后台扫描。
+    func knownDockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot
     func dockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot
     func getVisibleWindowCount(for bundleIdentifier: String) -> Int
     func filterWindows(_ windows: [WindowInfo], by strategy: PreviewStrategy) -> [WindowInfo]
@@ -44,6 +46,10 @@ extension WindowMonitorServiceProtocol {
     func dockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot {
         let windows = productRoot.map { self.windows(ownedBy: $0) } ?? self.windows(ownedByPID: fallbackPID)
         return DockWindowSnapshot(windows: windows)
+    }
+
+    func knownDockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot {
+        dockWindows(ownedBy: productRoot, fallbackPID: fallbackPID)
     }
     /// 在同一份窗口快照中匹配应用，避免每个应用都重新枚举系统窗口。
     func filterWindows(_ windows: [WindowInfo], for bundleIdentifier: String, appName: String?) -> [WindowInfo] {
@@ -178,9 +184,15 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         loadWindows(ownedBy: productRoot, ownerPID: productRoot == nil ? fallbackPID : nil, deferUnverifiedOverlays: true)
     }
 
+    func knownDockWindows(ownedBy productRoot: URL?, fallbackPID: pid_t) -> DockWindowSnapshot {
+        loadWindows(ownedBy: productRoot, ownerPID: productRoot == nil ? fallbackPID : nil,
+                    deferUnverifiedOverlays: true, startsDiscovery: false)
+    }
+
     /// Dock 只为目标处理窗口归属和 AX 去重。
     private func loadWindows(ownedBy productRoot: URL?, ownerPID: pid_t? = nil,
-                             deferUnverifiedOverlays: Bool = false) -> DockWindowSnapshot {
+                             deferUnverifiedOverlays: Bool = false,
+                             startsDiscovery: Bool = true) -> DockWindowSnapshot {
         let onScreen = getOnScreenWindows()
         let ownerPIDs: Set<pid_t>?
         if let ownerPID {
@@ -188,15 +200,13 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         } else if let productRoot {
             // 从窗口快照的唯一 PID 匹配，保留未出现在 runningApplications 中的辅助进程。
             let candidates = Set(onScreen.map(\.ownerPID) + (accessibilityWindowsCache?.windows.map(\.ownerPID) ?? []))
-            ownerPIDs = Set(candidates.filter { pid in
-                guard let app = NSRunningApplication(processIdentifier: pid) else { return false }
-                return WindowAttribution.process(app, belongsTo: productRoot)
-            })
+            ownerPIDs = RunningAppIndex.shared.pids(candidates, inProduct: productRoot)
         } else {
             ownerPIDs = nil
         }
         let owned = onScreen.filter { ownerPIDs?.contains($0.ownerPID) ?? true }
-        let cached = getAccessibilityWindowsCached(excluding: Set(owned.map(\.id)), ownedBy: ownerPIDs)
+        let cached = getAccessibilityWindowsCached(excluding: Set(owned.map(\.id)), ownedBy: ownerPIDs,
+                                                  startsDiscovery: startsDiscovery)
         let (visible, accessibilityWindows) = closeTracker.visibleWindows(onScreen: owned, cached: cached)
         let onScreenIDs = Set(visible.map(\.id))
         let windows = visible + accessibilityWindows
@@ -253,10 +263,11 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         return windows
     }
 
-    private func getAccessibilityWindowsCached(excluding existingWindowIDs: Set<CGWindowID>, ownedBy ownerPIDs: Set<pid_t>?) -> [WindowInfo] {
+    private func getAccessibilityWindowsCached(excluding existingWindowIDs: Set<CGWindowID>, ownedBy ownerPIDs: Set<pid_t>?,
+                                               startsDiscovery: Bool) -> [WindowInfo] {
         // AX 逐应用枚举可能超时，放到专用串行队列；不以全局时间预算静默漏掉后面的应用。
         guard !isWindowDiscoveryLimited else { return [] }
-        if !isEnumeratingWindows,
+        if startsDiscovery, !isEnumeratingWindows,
            accessibilityWindowsCache.map({ Date().timeIntervalSince($0.date) >= Self.accessibilityCacheTTL }) ?? true {
             isEnumeratingWindows = true
             let progress = Progress(totalUnitCount: 1)
@@ -282,8 +293,7 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
             !existingWindowIDs.contains($0.id) && (ownerPIDs?.contains($0.ownerPID) ?? true)
         }
         guard !candidates.isEmpty else { return [] }
-        let cgWindows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let existingIDs = Set(cgWindows.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+        let existingIDs = WindowListScan.existingWindowIDs(among: candidates.map(\.id).filter { $0 & 0x8000_0000 == 0 })
         // The cache can be up to 2 s old, and a desktop switch inside that window
         // moves its windows off screen while the cached flags still say "current
         // desktop". Re-read membership now so a window that just left is not
@@ -363,21 +373,21 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
 
         // CG 全量列表只能补充有明确其他桌面归属的用户窗口，避免把离屏辅助面和残留 surface 当窗口。
         let all = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        for entry in all {
+        let userWindows = WindowListScan.userWindows(
+            in: all, excluding: seen, ownPID: ownPID, isCancelled: { progress.isCancelled },
+            regularApp: { pid -> NSRunningApplication? in
+                guard let app = NSRunningApplication(processIdentifier: pid),
+                      app.activationPolicy == .regular else { return nil }
+                return app
+            }
+        )
+        for window in userWindows {
             guard !progress.isCancelled else { return [] }
-            guard let id = entry[kCGWindowNumber as String] as? CGWindowID, !seen.contains(id),
-                  let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pid != ownPID,
-                  let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular,
-                  (entry[kCGWindowLayer as String] as? Int) == 0,
-                  let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
-                  spaces.isOnCurrentSpace(id) == false else { continue }
-            let bounds = extractCGRect(from: boundsDict)
-            guard bounds.width >= 80, bounds.height >= 60 else { continue }
-            result.append(WindowInfo(id: id, ownerPID: pid, ownerName: app.localizedName ?? "",
-                                     windowTitle: entry[kCGWindowName as String] as? String ?? "",
-                                     bounds: bounds, isOnCurrentSpace: false, windowNumber: Int(id),
-                                     isHidden: app.isHidden, isOnOtherSpace: true))
-            seen.insert(id)
+            guard spaces.isOnCurrentSpace(window.id) == false else { continue }
+            result.append(WindowInfo(id: window.id, ownerPID: window.pid, ownerName: window.app.localizedName ?? "",
+                                     windowTitle: window.title,
+                                     bounds: window.bounds, isOnCurrentSpace: false, windowNumber: Int(window.id),
+                                     isHidden: window.app.isHidden, isOnOtherSpace: true))
         }
         return result
     }

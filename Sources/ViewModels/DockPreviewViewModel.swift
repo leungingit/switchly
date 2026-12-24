@@ -17,6 +17,8 @@ class DockPreviewViewModel: ObservableObject {
     @Published private(set) var isWindowDiscoveryLimited = false
     @Published var selectedWindow: WindowInfo?
     @Published var isPanelVisible: Bool = false
+    /// 指针正快速滑过 Dock，面板显示轻量速览；完整内容停用，直到指针停下。
+    @Published private(set) var isGlancing = false
     @Published var appName: String = ""
     @Published var panelWidth: CGFloat = 200
     @Published var panelHeight: CGFloat = 180
@@ -41,7 +43,7 @@ class DockPreviewViewModel: ObservableObject {
     private var refreshRevision = 0
     private var sizingArea: CGSize?
     private var currentBundleID: String?
-    private var currentBundleURL: URL?
+    private(set) var currentBundleURL: URL?
 
     init(
         windowMonitorService: WindowMonitorServiceProtocol = WindowMonitorService.shared,
@@ -61,6 +63,7 @@ class DockPreviewViewModel: ObservableObject {
 
     func showPanel(forApp appName: String, bundleURL: URL? = nil,
                    originalBundleURL: URL? = nil, target: DockWindowTarget = .product) {
+        if isGlancing { isGlancing = false }
         // A Dock panel can stay ordered out while Preferences changes. Read
         // before presenting, even if SwiftUI has not mounted its view yet.
         let latest = settingsService.loadSettings()
@@ -70,11 +73,44 @@ class DockPreviewViewModel: ObservableObject {
         }
         currentTarget = target
         currentOriginalBundleURL = originalBundleURL
-        if self.appName != appName { self.appName = appName }
         self.currentBundleURL = bundleURL
+        if self.appName != appName { self.appName = appName }
         if !isPanelVisible { isPanelVisible = true }
         refreshOnlineWeatherIfNeeded()
         refreshWindows(forApp: appName, bundleURL: bundleURL)
+    }
+
+    /// 进入速览：撤下完整内容和插件，之后的速览更新不再触动本模型。
+    func beginGlance() {
+        guard isPanelVisible, !isGlancing else { return }
+        refreshRevision += 1
+        isGlancing = true
+        pluginOverlay.stop()
+    }
+
+    /// 速览要显示的内容。只读取已有结果，不发布状态，也不启动扫描、插件或截图。
+    func glanceContent(forApp appName: String, bundleURL: URL?, originalBundleURL: URL?,
+                       target: DockWindowTarget, sizingArea: CGSize?) -> DockGlanceContent {
+        var windows: [WindowInfo] = []
+        var accessoryHeight: CGFloat = 0
+        var isUnresolved = false
+        switch resolveApp(named: appName, bundleURL: bundleURL, originalBundleURL: originalBundleURL, target: target) {
+        case .unresolved:
+            isUnresolved = true
+        case .resolved(let app, let instance):
+            guard let app else { break }
+            let productRoot = instance == nil ? WindowAttribution.productRootURL(for: bundleURL) : nil
+            windows = windowMonitorService.knownDockWindows(ownedBy: productRoot, fallbackPID: app.processIdentifier).windows
+            if let bundleID = app.bundleIdentifier, pluginOverlay.hasWindowPlugins(bundleID: bundleID) {
+                accessoryHeight = DesignTokens.Plugin.controlSmall
+            }
+        }
+        let size = DockPanelMetrics.panelSize(
+            spec: settings.dockPreviewLayout.spec, count: windows.count, cardWidth: settings.dockPreviewCardWidth,
+            visibleSize: sizingArea ?? NSScreen.main?.visibleFrame.size ?? CGSize(width: 800, height: 600),
+            titleAccessoryHeight: accessoryHeight
+        )
+        return DockGlanceContent(appName: appName, bundleURL: bundleURL, windows: windows, isUnresolved: isUnresolved, size: size, settings: settings)
     }
 
     func hidePanel() {
@@ -95,21 +131,13 @@ class DockPreviewViewModel: ObservableObject {
         let revision = refreshRevision
         let instance: DockProcessIdentity?
         let runningApp: NSRunningApplication?
-        switch currentTarget {
+        switch resolveApp(named: appName, bundleURL: bundleURL, originalBundleURL: currentOriginalBundleURL, target: currentTarget) {
         case .unresolved:
             showUnresolvedInstance()
             return
-        case .instance(let process):
-            guard process.isCurrent else { showUnresolvedInstance(); return }
+        case .resolved(let app, let process):
             instance = process
-            runningApp = NSRunningApplication(processIdentifier: process.pid)
-        case .product:
-            if let path = currentOriginalBundleURL?.path, DockInstanceResolver.livePIDs(path: path).count > 1 {
-                showUnresolvedInstance()
-                return
-            }
-            instance = nil
-            runningApp = findRunningApp(named: appName, bundleURL: bundleURL)
+            runningApp = app
         }
         guard let runningApp, let bundleID = runningApp.bundleIdentifier else {
             if instance != nil {
@@ -195,6 +223,27 @@ class DockPreviewViewModel: ObservableObject {
                                                                       isMinimized: window.isMinimized, isHidden: window.isHidden))
     }
 
+    private enum AppResolution {
+        case unresolved
+        case resolved(NSRunningApplication?, instance: DockProcessIdentity?)
+    }
+
+    private func resolveApp(named appName: String, bundleURL: URL?, originalBundleURL: URL?,
+                            target: DockWindowTarget) -> AppResolution {
+        switch target {
+        case .unresolved:
+            return .unresolved
+        case .instance(let process):
+            guard process.isCurrent else { return .unresolved }
+            return .resolved(NSRunningApplication(processIdentifier: process.pid), instance: process)
+        case .product:
+            if let path = originalBundleURL?.path, DockInstanceResolver.livePIDs(path: path).count > 1 {
+                return .unresolved
+            }
+            return .resolved(findRunningApp(named: appName, bundleURL: bundleURL), instance: nil)
+        }
+    }
+
     /// Finds the running application for a hovered Dock icon.
     ///
     /// 1. When the Dock AX item's bundle URL is available, match it against
@@ -207,7 +256,6 @@ class DockPreviewViewModel: ObservableObject {
     ///    discrepancies between the Dock AX title and the system's localized
     ///    name (e.g. "Visual Studio Code" vs "Code").
     private func findRunningApp(named axTitle: String, bundleURL: URL?) -> NSRunningApplication? {
-        let runningApps = NSWorkspace.shared.runningApplications
         if let bundleURL {
             // Match any .regular process belonging to the product root (see
             // WindowAttribution). A nested bundle inside the app (e.g.
@@ -217,8 +265,8 @@ class DockPreviewViewModel: ObservableObject {
                 AppLogger.warning("Dock preview: could not resolve product root. axTitle=\(axTitle), bundleURL=\(bundleURL.path)")
                 return nil
             }
-            let byURL = runningApps.first {
-                WindowAttribution.process($0, belongsTo: productRoot) && $0.activationPolicy == .regular
+            let byURL = RunningAppIndex.shared.apps(inProduct: productRoot).first {
+                $0.activationPolicy == .regular
             }
             if let app = byURL {
                 AppLogger.verbose("Dock preview: matched by product root. axTitle=\(axTitle), root=\(productRoot.path), pid=\(app.processIdentifier)")
@@ -235,6 +283,7 @@ class DockPreviewViewModel: ObservableObject {
         // ambiguous prefer the process that actually has visible windows on
         // the current space — otherwise the wrong app's windows would be
         // shown and switching would jump to that app.
+        let runningApps = NSWorkspace.shared.runningApplications
         let exactMatches = runningApps.filter {
             $0.localizedName == axTitle && $0.activationPolicy == .regular
         }
@@ -354,7 +403,7 @@ class DockPreviewViewModel: ObservableObject {
 
     /// Refreshes the current app's windows (called on windowListDidRefresh).
     private func refreshCurrentApp() {
-        guard isPanelVisible, !appName.isEmpty else { return }
+        guard isPanelVisible, !isGlancing, !appName.isEmpty else { return }
         refreshWindows(forApp: appName, bundleURL: currentBundleURL)
     }
 

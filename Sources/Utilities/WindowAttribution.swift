@@ -50,8 +50,14 @@ enum WindowAttribution {
     /// Whether a process's own bundle (falling back to its executable) lives
     /// at-or-under the given product root.
     static func process(_ app: NSRunningApplication, belongsTo productRoot: URL) -> Bool {
-        let rootPath = productRoot.standardizedFileURL.path
-        let path = (app.bundleURL ?? app.executableURL)?.standardizedFileURL.path ?? ""
-        return path == rootPath || path.hasPrefix(rootPath + "/")
+        path(path(of: app) ?? "", isInside: productRoot.standardizedFileURL.path)
+    }
+
+    static func path(of app: NSRunningApplication) -> String? {
+        (app.bundleURL ?? app.executableURL)?.standardizedFileURL.path
+    }
+
+    static func path(_ path: String, isInside rootPath: String) -> Bool {
+        path == rootPath || path.hasPrefix(rootPath + "/")
     }
 }
