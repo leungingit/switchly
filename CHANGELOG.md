@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-24
+
 ### Fixed
 
 - 降低快速滑过 Dock 时的 CPU 占用。滑过的每个图标都会立刻显示图标、名称、已有截图和窗口标题，停留约 0.25 秒后再加载窗口按钮、插件并刷新截图；指针移入预览时立即加载。查找应用和图标时不再每次重新读取全部进程信息。
@@ -511,7 +513,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - English and Simplified Chinese localizations.
 - MIT license and privacy policy.
 
-[Unreleased]: https://github.com/leungingit/switchly/compare/v1.4.2...HEAD
+[Unreleased]: https://github.com/leungingit/switchly/compare/v1.4.3...HEAD
+[1.4.3]: https://github.com/leungingit/switchly/releases/tag/v1.4.3
 [1.4.2]: https://github.com/leungingit/switchly/releases/tag/v1.4.2
 [1.4.1]: https://github.com/leungingit/switchly/releases/tag/v1.4.1
 [1.4.0]: https://github.com/leungingit/switchly/releases/tag/v1.4.0
