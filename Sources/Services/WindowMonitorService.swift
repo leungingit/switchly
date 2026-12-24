@@ -282,8 +282,7 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
             !existingWindowIDs.contains($0.id) && (ownerPIDs?.contains($0.ownerPID) ?? true)
         }
         guard !candidates.isEmpty else { return [] }
-        let cgWindows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        let existingIDs = Set(cgWindows.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+        let existingIDs = WindowListScan.existingWindowIDs(among: candidates.map(\.id).filter { $0 & 0x8000_0000 == 0 })
         // The cache can be up to 2 s old, and a desktop switch inside that window
         // moves its windows off screen while the cached flags still say "current
         // desktop". Re-read membership now so a window that just left is not
@@ -363,21 +362,21 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
 
         // CG 全量列表只能补充有明确其他桌面归属的用户窗口，避免把离屏辅助面和残留 surface 当窗口。
         let all = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        for entry in all {
+        let userWindows = WindowListScan.userWindows(
+            in: all, excluding: seen, ownPID: ownPID, isCancelled: { progress.isCancelled },
+            regularApp: { pid -> NSRunningApplication? in
+                guard let app = NSRunningApplication(processIdentifier: pid),
+                      app.activationPolicy == .regular else { return nil }
+                return app
+            }
+        )
+        for window in userWindows {
             guard !progress.isCancelled else { return [] }
-            guard let id = entry[kCGWindowNumber as String] as? CGWindowID, !seen.contains(id),
-                  let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pid != ownPID,
-                  let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular,
-                  (entry[kCGWindowLayer as String] as? Int) == 0,
-                  let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
-                  spaces.isOnCurrentSpace(id) == false else { continue }
-            let bounds = extractCGRect(from: boundsDict)
-            guard bounds.width >= 80, bounds.height >= 60 else { continue }
-            result.append(WindowInfo(id: id, ownerPID: pid, ownerName: app.localizedName ?? "",
-                                     windowTitle: entry[kCGWindowName as String] as? String ?? "",
-                                     bounds: bounds, isOnCurrentSpace: false, windowNumber: Int(id),
-                                     isHidden: app.isHidden, isOnOtherSpace: true))
-            seen.insert(id)
+            guard spaces.isOnCurrentSpace(window.id) == false else { continue }
+            result.append(WindowInfo(id: window.id, ownerPID: window.pid, ownerName: window.app.localizedName ?? "",
+                                     windowTitle: window.title,
+                                     bounds: window.bounds, isOnCurrentSpace: false, windowNumber: Int(window.id),
+                                     isHidden: window.app.isHidden, isOnOtherSpace: true))
         }
         return result
     }
