@@ -207,7 +207,6 @@ class DockPreviewViewModel: ObservableObject {
     ///    discrepancies between the Dock AX title and the system's localized
     ///    name (e.g. "Visual Studio Code" vs "Code").
     private func findRunningApp(named axTitle: String, bundleURL: URL?) -> NSRunningApplication? {
-        let runningApps = NSWorkspace.shared.runningApplications
         if let bundleURL {
             // Match any .regular process belonging to the product root (see
             // WindowAttribution). A nested bundle inside the app (e.g.
@@ -217,8 +216,8 @@ class DockPreviewViewModel: ObservableObject {
                 AppLogger.warning("Dock preview: could not resolve product root. axTitle=\(axTitle), bundleURL=\(bundleURL.path)")
                 return nil
             }
-            let byURL = runningApps.first {
-                WindowAttribution.process($0, belongsTo: productRoot) && $0.activationPolicy == .regular
+            let byURL = RunningAppIndex.shared.apps(inProduct: productRoot).first {
+                $0.activationPolicy == .regular
             }
             if let app = byURL {
                 AppLogger.verbose("Dock preview: matched by product root. axTitle=\(axTitle), root=\(productRoot.path), pid=\(app.processIdentifier)")
@@ -235,6 +234,7 @@ class DockPreviewViewModel: ObservableObject {
         // ambiguous prefer the process that actually has visible windows on
         // the current space — otherwise the wrong app's windows would be
         // shown and switching would jump to that app.
+        let runningApps = NSWorkspace.shared.runningApplications
         let exactMatches = runningApps.filter {
             $0.localizedName == axTitle && $0.activationPolicy == .regular
         }

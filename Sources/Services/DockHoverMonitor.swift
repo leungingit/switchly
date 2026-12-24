@@ -176,6 +176,9 @@ class DockHoverMonitor {
     private var pollTimer: Timer?
     private var showDelayTimer: Timer?
     private var hideTimer: Timer?
+    /// 快速滑过 Dock 时推迟的内容切换；存在时面板仍显示上一个应用。
+    private var switchTimer: Timer?
+    private var switchPacer = DockSwitchPacer()
     private var isShowing = false
     /// True from the moment `showPreview()` claims the panel until
     /// `DockPreviewPanel.show` has actually ordered it on screen.
@@ -292,6 +295,7 @@ class DockHoverMonitor {
         showDelayTimer = nil
         hideTimer?.invalidate()
         hideTimer = nil
+        cancelPendingSwitch()
         if isPresentationPending { DockPreviewPanel.shared.hide() }
         isShowing = false
         isPresentationPending = false
@@ -352,6 +356,7 @@ class DockHoverMonitor {
                                      panelVisible: DockPreviewPanel.shared.isVisible) {
             AppLogger.info("DockHoverMonitor state desync detected: isShowing=true but panel not visible. Resetting state.")
             isShowing = false
+            cancelPendingSwitch()
             currentIcon = nil
             lastProcessedLocation = nil
             showDelayTimer?.invalidate()
@@ -421,9 +426,7 @@ class DockHoverMonitor {
                     currentIcon = icon
                     if let bundleURL = icon.bundleURL { prewarmPluginEngine(bundleURL) }
                     if transition == .switchImmediately {
-                        // Switch to the new app immediately without re-delay.
-                        AppLogger.info("Dock hover switched app. appName=\(icon.appName), bundleURL=\(icon.bundleURL?.path ?? "nil")")
-                        present(icon)
+                        scheduleSwitch(at: timestamp)
                     }
                 } else {
                     // 放大动画会在指针不动时改变同一图标的中心与高度；保留延时，只更新锚点。
@@ -432,7 +435,8 @@ class DockHoverMonitor {
                         layoutSettlingUntil = max(layoutSettlingUntil, timestamp.addingTimeInterval(2 * dockIconCacheInterval))
                     }
                     currentIcon = icon
-                    if isShowing {
+                    // 等待切换期间面板还是上一个应用的内容，不能先移到新图标上。
+                    if isShowing, switchTimer == nil {
                         DockPreviewPanel.shared.updateAnchorFrame(icon.frame)
                     }
                 }
@@ -820,9 +824,39 @@ class DockHoverMonitor {
         present(icon, target: target)
     }
 
+    /// 预览已显示时换到 `currentIcon`；快速滑过的图标只保留最后一个。
+    private func scheduleSwitch(at time: Date) {
+        switchTimer?.invalidate()
+        switchTimer = nil
+        let delay = switchPacer.delayForIconChange(at: time)
+        guard delay > 0 else {
+            switchToCurrentIcon()
+            return
+        }
+        switchTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            self?.switchToCurrentIcon()
+        }
+    }
+
+    private func switchToCurrentIcon() {
+        switchTimer = nil
+        guard isShowing, let icon = currentIcon else { return }
+        AppLogger.info("Dock hover switched app. appName=\(icon.appName), bundleURL=\(icon.bundleURL?.path ?? "nil")")
+        present(icon)
+    }
+
+    private func cancelPendingSwitch() {
+        switchTimer?.invalidate()
+        switchTimer = nil
+        switchPacer.reset()
+    }
+
     private func present(_ icon: DockIconInfo, target resolvedTarget: DockWindowTarget? = nil) {
         let target = resolvedTarget ?? windowTarget(for: icon)
         displayedTarget = target
+        switchTimer?.invalidate()
+        switchTimer = nil
+        switchPacer.didPresent()
         isPresentationPending = true
         DockPreviewPanel.shared.show(forApp: icon.appName, aboveIconFrame: icon.frame, bundleURL: icon.bundleURL,
                                      originalBundleURL: icon.originalBundleURL, target: target) { [weak self] in
@@ -843,6 +877,7 @@ class DockHoverMonitor {
         // staying up forever.
         guard isShowing || DockPreviewPanel.shared.isVisible else { return }
         isShowing = false
+        cancelPendingSwitch()
         isPresentationPending = false
         currentIcon = nil
         displayedTarget = nil

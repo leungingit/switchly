@@ -89,10 +89,9 @@ struct DockInstanceResolver {
     }
 
     static func livePIDs(path: String) -> Set<pid_t> {
-        Set(NSWorkspace.shared.runningApplications.compactMap { app in
-            guard app.activationPolicy == .regular, app.bundleURL?.standardizedFileURL.path == path else { return nil }
-            return app.processIdentifier
-        })
+        Set(RunningAppIndex.shared.apps(bundlePath: path)
+            .filter { $0.activationPolicy == .regular }
+            .map(\.processIdentifier))
     }
 
     func target(path: String, icon: DockIconIdentity, livePIDs: Set<pid_t>) -> DockWindowTarget {

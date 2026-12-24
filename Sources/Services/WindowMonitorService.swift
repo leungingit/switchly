@@ -188,10 +188,7 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         } else if let productRoot {
             // 从窗口快照的唯一 PID 匹配，保留未出现在 runningApplications 中的辅助进程。
             let candidates = Set(onScreen.map(\.ownerPID) + (accessibilityWindowsCache?.windows.map(\.ownerPID) ?? []))
-            ownerPIDs = Set(candidates.filter { pid in
-                guard let app = NSRunningApplication(processIdentifier: pid) else { return false }
-                return WindowAttribution.process(app, belongsTo: productRoot)
-            })
+            ownerPIDs = RunningAppIndex.shared.pids(candidates, inProduct: productRoot)
         } else {
             ownerPIDs = nil
         }
