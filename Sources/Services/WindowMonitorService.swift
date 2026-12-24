@@ -575,6 +575,8 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
     ///
     /// When the same app owns multiple windows with identical bounds, consult
     /// the app's Accessibility hierarchy and keep only the "standard" window.
+    /// Layers that cover only the area below the title bar (Feishu's video
+    /// player) are compared with their window in the same way.
     func removeOverlayTwins(from windows: [WindowInfo]) -> [WindowInfo] {
         overlayTwinSnapshot(from: windows, awaitingOnScreenIDs: []).windows
     }
@@ -811,18 +813,18 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         overlayTwinCache = Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) })
     }
 
-    private static func defaultOverlayTwinProcessIdentity(for pid: pid_t) -> String? {
-        guard let app = NSRunningApplication(processIdentifier: pid),
-              let launchDate = app.launchDate else {
-            return nil
-        }
-        let executable = app.executableURL?.path ?? app.bundleURL?.path ?? ""
-        return "\(launchDate.timeIntervalSinceReferenceDate)|\(executable)"
+    /// 应用自行拉起的辅助进程（例如飞书的视频播放器）没有 `NSRunningApplication.launchDate`，
+    /// 因此用内核记录的启动时间；它与 PID 一起足以识别进程。
+    static func defaultOverlayTwinProcessIdentity(for pid: pid_t) -> String? {
+        WindowCaptureProcessIdentity.startedAt(pid: pid).map { "\($0.timeIntervalSinceReferenceDate)" }
     }
 
+    /// 左、右、下三边对齐的窗口归为一组，不比较高度：内容图层比所属窗口少一条
+    /// 标题栏，若自成一组就没有标准窗口可以对照，会全部被当成真实窗口。
+    /// 同组的真实窗口都是标准窗口，不会因此被剔除。
     private func overlayTwinKey(_ window: WindowInfo) -> String {
         let b = window.bounds
-        return "\(window.ownerPID):\(Int(b.origin.x)):\(Int(b.origin.y)):\(Int(b.width)):\(Int(b.height))"
+        return "\(window.ownerPID):\(Int(b.minX)):\(Int(b.maxY)):\(Int(b.width))"
     }
 
     /// Returns the CG window IDs that correspond to the app's standard

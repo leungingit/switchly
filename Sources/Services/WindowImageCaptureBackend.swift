@@ -18,8 +18,9 @@ final class WindowImageCaptureBackend: WindowImageCapturing {
         try await pool.runCancellable(timeout: timeout) { isActive, done in
             DispatchQueue.global(qos: .userInitiated).async {
                 guard isActive() else { done(.failure(CancellationError())); return }
-                if let image = CGWindowListCreateImage(.null, .optionIncludingWindow, windowID,
-                                                     [.boundsIgnoreFraming, .bestResolution]) {
+                if let image = Self.imageWithContentLayers(windowID)
+                    ?? CGWindowListCreateImage(.null, .optionIncludingWindow, windowID,
+                                               [.boundsIgnoreFraming, .bestResolution]) {
                     done(.success(image))
                 } else { done(.failure(WindowCaptureFailure.captureFailed)) }
             }
@@ -76,6 +77,17 @@ final class WindowImageCaptureBackend: WindowImageCapturing {
                 searchAllWindows()
             }
         }
+    }
+
+    /// 有些窗口的内容画在独立图层里，只截窗口本身会得到空白内容区，需要一起合成。
+    /// 没有这类图层时返回 nil，由调用方按单个窗口截取。
+    private static func imageWithContentLayers(_ windowID: CGWindowID) -> CGImage? {
+        let entries = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        let layers = WindowListScan.contentLayerIDs(of: windowID, in: entries)
+        guard !layers.isEmpty, let array = WindowListScan.windowArray(layers + [windowID]) else { return nil }
+        return CGImage(windowListFromArrayScreenBounds: .null, windowArray: array,
+                       imageOption: [.boundsIgnoreFraming, .bestResolution])
     }
 
     /// 只查询一个窗口，成本与系统窗口总数无关。

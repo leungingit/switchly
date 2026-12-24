@@ -503,11 +503,13 @@ class AccessibilityService: AccessibilityServiceProtocol {
         // Electron apps (Feishu/Lark) stack a transparent overlay of the same app
         // and bounds above the real window (see `removeOverlayTwins`). It sits in
         // front of the raised target without being another window, so look through
-        // such twins instead of reading them as a failed raise.
+        // such twins instead of reading them as a failed raise. The same goes for
+        // untitled layers that draw the content below the window's title bar.
         if frontmost.id != window.id, frontmost.pid == window.ownerPID,
            let target = comparableWindows(to: window).first(where: { $0.id == window.id }),
            comparableWindows(to: window).prefix(while: { $0.id != window.id }).allSatisfy({
-               $0.pid == window.ownerPID && $0.bounds == target.bounds
+               $0.pid == window.ownerPID && ($0.bounds == target.bounds
+                   || ($0.title.isEmpty && WindowGeometryRules.isContentLayer($0.bounds, of: target.bounds)))
            }) {
             frontmost = target
         }

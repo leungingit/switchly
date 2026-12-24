@@ -229,6 +229,39 @@ final class WindowMonitorIdleTests: XCTestCase {
         XCTAssertFalse(resolved.isResolvingOverlays)
     }
 
+    /// 飞书视频播放器：两个绘制图层彼此同尺寸，但比播放器窗口少一条标题栏。
+    @MainActor
+    func testContentLayersBelowTheTitleBarAreNotListedAsWindows() async throws {
+        let refreshed = expectation(description: "layers verified")
+        let pid = try finderPID()
+        let content = CGRect(x: 510, y: 280, width: 900, height: 560)
+        let player = overlayWindow(id: 893, ownerPID: pid, bounds: CGRect(x: 510, y: 240, width: 900, height: 600))
+        let sibling = overlayWindow(id: 894, ownerPID: pid, bounds: CGRect(x: 510, y: 300, width: 900, height: 540))
+        let smaller = overlayWindow(id: 895, ownerPID: pid, bounds: CGRect(x: 600, y: 300, width: 400, height: 300))
+        let windows = [overlayWindow(id: 891, ownerPID: pid, bounds: content),
+                       overlayWindow(id: 892, ownerPID: pid, bounds: content), player, sibling, smaller]
+        // 系统只把 893、894 报告为标准窗口；895 不对齐，不参与判断。
+        let monitor = OverlayFixtureMonitor(fixtures: windows, provider: { _, _ in [893, 894] })
+        let observer = NotificationCenter.default.addObserver(
+            forName: .windowListDidRefresh, object: monitor, queue: nil
+        ) { _ in refreshed.fulfill() }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        _ = monitor.removeOverlayTwins(from: windows)
+        await fulfillment(of: [refreshed], timeout: 1)
+        XCTAssertEqual(monitor.removeOverlayTwins(from: windows).map(\.id), [893, 894, 895])
+    }
+
+    func testHelperProcessesWithoutALaunchDateStillHaveAnIdentity() throws {
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        helper.arguments = ["30"]
+        try helper.run()
+        defer { helper.terminate() }
+        XCTAssertNil(NSRunningApplication(processIdentifier: helper.processIdentifier)?.launchDate)
+        XCTAssertNotNil(WindowMonitorService.defaultOverlayTwinProcessIdentity(for: helper.processIdentifier))
+    }
+
     @MainActor
     func testFailedOverlayTwinQueryRetainsWindowsAndDoesNotRetry() async throws {
         let completed = expectation(description: "inconclusive initial check settles the Dock list")
@@ -358,14 +391,15 @@ final class WindowMonitorIdleTests: XCTestCase {
         id: CGWindowID,
         ownerPID: pid_t,
         isCurrentSpace: Bool = true,
-        isOtherSpace: Bool = false
+        isOtherSpace: Bool = false,
+        bounds: CGRect = CGRect(x: 100, y: 100, width: 300, height: 200)
     ) -> WindowInfo {
         WindowInfo(
             id: id,
             ownerPID: ownerPID,
             ownerName: "Finder",
             windowTitle: "Twin \(id)",
-            bounds: CGRect(x: 100, y: 100, width: 300, height: 200),
+            bounds: bounds,
             isOnCurrentSpace: isCurrentSpace,
             windowNumber: Int(id),
             isOnOtherSpace: isOtherSpace

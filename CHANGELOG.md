@@ -7,6 +7,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- 修复飞书视频播放器在预览里多出两个窗口的问题。播放器把画面和控制条画在独立图层里，现在只显示播放器本身，缩略图和窗口截图包含视频画面，点击卡片也不再被误判为切换失败。
+
 ## [1.4.3] - 2026-12-24
 
 ### Fixed

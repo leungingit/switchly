@@ -91,6 +91,17 @@ enum WindowGeometryRules {
     static func isSameClass(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
         isSameSize(lhs, rhs) && isSamePosition(lhs, rhs)
     }
+
+    /// `layer` 是否正好铺在 `window` 标题栏以下的内容区。
+    ///
+    /// 有些应用（例如飞书的视频播放器）把画面和控制条画在独立的无标题窗口里，
+    /// 与真正的窗口左、右、下三边对齐，只少一条标题栏。
+    static func isContentLayer(_ layer: CGRect, of window: CGRect) -> Bool {
+        abs(layer.minX - window.minX) <= 1
+            && abs(layer.width - window.width) <= 1
+            && abs(layer.maxY - window.maxY) <= 1
+            && layer.height < window.height - 1
+    }
 }
 
 /// Correlates the two window orderings.
