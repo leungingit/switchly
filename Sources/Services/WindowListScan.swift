@@ -6,6 +6,7 @@
 //  因此按窗口执行的系统调用只能用在通过廉价条件的少数窗口上。
 //
 
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -43,6 +44,35 @@ enum WindowListScan {
             result.append((id, pid, app, bounds, entry[kCGWindowName as String] as? String ?? ""))
         }
         return result
+    }
+
+    /// AX 窗口是否为用户窗口。
+    ///
+    /// 原生 AppKit 窗口最小化后，系统把它的子角色从标准窗口改报为对话框，恢复后又变回来。
+    static func isUserWindow(subrole: String?, isMinimized: Bool) -> Bool {
+        subrole == kAXStandardWindowSubrole as String
+            || (isMinimized && subrole == kAXDialogSubrole as String)
+    }
+
+    /// 拥有普通层级、尺寸足够的窗口的进程，含离屏和最小化窗口。
+    static func windowOwners(in entries: [[String: Any]]) -> Set<pid_t> {
+        Set(entries.compactMap { entry in
+            guard (entry[kCGWindowLayer as String] as? Int) == 0,
+                  let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary),
+                  bounds.width >= 80, bounds.height >= 60 else { return nil }
+            return entry[kCGWindowOwnerPID as String] as? pid_t
+        })
+    }
+
+    /// 程序位于某个常规应用包内的辅助进程。
+    static func helpers<App>(among candidates: [App], of regularApps: [App], path: (App) -> String?) -> [App] {
+        guard !candidates.isEmpty else { return [] }
+        let roots = regularApps.compactMap(path).filter { $0.hasSuffix(".app") }
+        return candidates.filter { candidate in
+            guard let candidatePath = path(candidate) else { return false }
+            return roots.contains { WindowAttribution.path(candidatePath, isInside: $0) }
+        }
     }
 
     /// 盖在窗口内容区上的同进程无标题图层。`entries` 须为屏上窗口，由前到后排列。

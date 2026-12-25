@@ -324,10 +324,20 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         var seen = existingWindowIDs
         let spaces = WindowSpaceSnapshot()
 
-        for app in NSWorkspace.shared.runningApplications {
+        let all = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let runningApps = NSWorkspace.shared.runningApplications
+        let regularApps = runningApps.filter { $0.activationPolicy == .regular }
+        // 最小化窗口只能从 AX 得到。有些应用的窗口属于包内的辅助进程（例如飞书的视频
+        // 播放器），只扫描常规应用会在最小化后丢失它们；没有窗口的辅助进程不必查询。
+        let windowOwners = WindowListScan.windowOwners(in: all)
+        let helpers = WindowListScan.helpers(
+            among: runningApps.filter { $0.activationPolicy != .regular && windowOwners.contains($0.processIdentifier) },
+            of: regularApps, path: WindowAttribution.path(of:)
+        )
+
+        for app in regularApps + helpers {
             guard !progress.isCancelled else { return [] }
-            guard app.activationPolicy == .regular,
-                  app.processIdentifier != ownPID,
+            guard app.processIdentifier != ownPID,
                   let ownerName = app.localizedName else {
                 continue
             }
@@ -372,7 +382,6 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         }
 
         // CG 全量列表只能补充有明确其他桌面归属的用户窗口，避免把离屏辅助面和残留 surface 当窗口。
-        let all = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let userWindows = WindowListScan.userWindows(
             in: all, excluding: seen, ownPID: ownPID, isCancelled: { progress.isCancelled },
             regularApp: { pid -> NSRunningApplication? in
@@ -400,7 +409,8 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         isHidden: Bool,
         spaces: WindowSpaceSnapshot
     ) -> WindowInfo? {
-        guard axWindowSubrole(axWindow) == kAXStandardWindowSubrole as String,
+        let minimized = axWindowIsMinimized(axWindow)
+        guard WindowListScan.isUserWindow(subrole: axWindowSubrole(axWindow), isMinimized: minimized),
               let bounds = axWindowFrame(axWindow),
               bounds.width >= 80,
               bounds.height >= 60 else {
@@ -415,7 +425,6 @@ class WindowMonitorService: WindowMonitorServiceProtocol {
         // matched by title/bounds when switching, so minimized windows are
         // still listed in the workspace bar instead of disappearing.
         let windowID: CGWindowID
-        let minimized = axWindowIsMinimized(axWindow)
         if let number = WindowSystemIdentity.windowID(axWindow) {
             guard !existingWindowIDs.contains(number) else { return nil }
             windowID = number

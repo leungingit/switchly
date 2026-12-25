@@ -102,4 +102,30 @@ final class WindowListScanTests: XCTestCase {
         XCTAssertEqual(WindowListScan.contentLayerIDs(of: 10, in: entries), [1, 2])
         XCTAssertEqual(WindowListScan.contentLayerIDs(of: 99, in: entries), [])
     }
+
+    func testOnlyHelpersInsideARegularAppAreScanned() {
+        let regular = ["/Applications/Lark.app", "/usr/local/bin/tool"]
+        let candidates = ["/Applications/Lark.app/Contents/Helpers/Lark Helper.app", "/Applications/Larky.app",
+                          "/System/Library/CoreServices/Dock.app", "/usr/local/bin/tool/child"]
+        XCTAssertEqual(WindowListScan.helpers(among: candidates, of: regular, path: { $0 }),
+                       ["/Applications/Lark.app/Contents/Helpers/Lark Helper.app"])
+    }
+
+    func testWindowOwnersIgnoreTinyAndNonNormalLayers() {
+        func entry(pid: pid_t, layer: Int = 0, width: CGFloat = 900, height: CGFloat = 600) -> [String: Any] {
+            [kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer,
+             kCGWindowBounds as String: CGRect(x: 0, y: 0, width: width, height: height).dictionaryRepresentation as! [String: Any]]
+        }
+        let entries = [entry(pid: 1), entry(pid: 1), entry(pid: 2, width: 0, height: 0), entry(pid: 3, layer: 25), entry(pid: 4)]
+        XCTAssertEqual(WindowListScan.windowOwners(in: entries), [1, 4])
+    }
+
+    func testMinimizedNativeWindowsReportedAsDialogsAreKept() {
+        XCTAssertTrue(WindowListScan.isUserWindow(subrole: "AXStandardWindow", isMinimized: false))
+        XCTAssertTrue(WindowListScan.isUserWindow(subrole: "AXStandardWindow", isMinimized: true))
+        XCTAssertTrue(WindowListScan.isUserWindow(subrole: "AXDialog", isMinimized: true))
+        XCTAssertFalse(WindowListScan.isUserWindow(subrole: "AXDialog", isMinimized: false))
+        XCTAssertFalse(WindowListScan.isUserWindow(subrole: "AXUnknown", isMinimized: true))
+        XCTAssertFalse(WindowListScan.isUserWindow(subrole: nil, isMinimized: true))
+    }
 }
