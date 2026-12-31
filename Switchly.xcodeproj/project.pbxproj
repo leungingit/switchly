@@ -3488,7 +3488,7 @@
 			repositoryURL = "https://github.com/warrenm/GLTFKit2.git";
 			requirement = {
 				kind = exactVersion;
-				version = 0.5.15;
+				version = 0.5.17;
 			};
 		};
 		1DB358598CC7A6C11BAC7AA9 /* XCRemoteSwiftPackageReference "HotKey" */ = {
